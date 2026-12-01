@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -63,24 +64,30 @@ type Results struct {
 }
 
 func main() {
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run() error {
 	runs := flag.Int("runs", 200, "measured runs per metric (at least 30)")
 	warmup := flag.Int("warmup", 20, "warm-up runs per metric, discarded")
 	out := flag.String("out", "bench/results.json", "output file")
 	flag.Parse()
 	if *runs < 30 {
-		log.Fatal("runs must be at least 30")
+		return errors.New("runs must be at least 30")
 	}
+
+	tapeDir, err := os.MkdirTemp("", "tape-bench-")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(tapeDir) }()
 
 	const delay = 2 * time.Millisecond
 	fake := httptest.NewServer(fakellm.Server{ChunkDelay: delay, Words: 10})
 	defer fake.Close()
 	client := &http.Client{Transport: &http.Transport{MaxIdleConnsPerHost: 16, DisableCompression: true}}
-
-	tapeDir, err := os.MkdirTemp("", "tape-bench-")
-	if err != nil {
-		log.Fatal(err)
-	}
-	defer func() { _ = os.RemoveAll(tapeDir) }()
 
 	pass := proxyServer(application.ModePassthrough, fake.URL, tapeDir)
 	defer pass.Close()
@@ -114,15 +121,16 @@ func main() {
 
 	data, err := json.MarshalIndent(res, "", "  ")
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	if err := os.WriteFile(*out, append(data, '\n'), 0o644); err != nil {
-		log.Fatal(err)
+		return err
 	}
 	for _, m := range res.Metrics {
 		fmt.Printf("%-30s p50 %8.1f %s  p95 %8.1f %s\n", m.Name, m.P50, m.Unit, m.P95, m.Unit)
 	}
 	fmt.Printf("%-30s %.0f req/s\n", "replay_throughput", throughput["requests_per_second"])
+	return nil
 }
 
 func proxyServer(mode application.Mode, upstreamURL, dir string) *httptest.Server {
@@ -214,11 +222,11 @@ func readStream(client *http.Client, url, body string) [][]byte {
 	if err != nil {
 		log.Fatal(err)
 	}
-	defer func() { _ = resp.Body.Close() }()
+	data, err := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		log.Fatalf("status %d from %s", resp.StatusCode, url)
 	}
-	data, err := io.ReadAll(resp.Body)
 	if err != nil {
 		log.Fatal(err)
 	}

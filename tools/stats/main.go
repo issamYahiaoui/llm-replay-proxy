@@ -10,7 +10,6 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -28,8 +27,6 @@ const (
 	readme      = "README.md"
 	statsFile   = "bench/stats.json"
 	resultsFile = "bench/results.json"
-	startMarker = "<!-- STATS:START -->"
-	endMarker   = "<!-- STATS:END -->"
 )
 
 // Stats is the measured state of the repo, written to bench/stats.json.
@@ -130,12 +127,14 @@ func runCheck() error {
 	if fresh.DirectDeps != committed.DirectDeps {
 		return fmt.Errorf("dependency count changed: now %d", fresh.DirectDeps)
 	}
-	current, err := readmeSection()
-	if err != nil {
-		return err
-	}
-	if strings.TrimSpace(current) != strings.TrimSpace(table(committed, loadBench())) {
-		return errors.New("README table does not match bench/stats.json and bench/results.json")
+	for name, want := range blocks(committed, loadBench()) {
+		current, err := readmeSection(name)
+		if err != nil {
+			return err
+		}
+		if strings.TrimSpace(current) != strings.TrimSpace(want) {
+			return fmt.Errorf("README %s block does not match bench/stats.json and bench/results.json", name)
+		}
 	}
 	return nil
 }
@@ -292,7 +291,11 @@ func table(s Stats, b *benchResults) string {
 		"replay_stream_latency":        "Replay of a full stream (instant timing)",
 	}
 	for _, m := range b.Metrics {
-		fmt.Fprintf(&t, "| %s | p50 %s, p95 %s | `make bench`, %d runs after %d warm-up |\n", label[m.Name], micros(m.P50), micros(m.P95), b.Runs, b.Warmup)
+		runs := b.Runs
+		if n, ok := b.Throughput["requests"].(float64); ok && m.Name == "replay_stream_latency" {
+			runs = int(n)
+		}
+		fmt.Fprintf(&t, "| %s | p50 %s, p95 %s | `make bench`, %d runs after %d warm-up |\n", label[m.Name], micros(m.P50), micros(m.P95), runs, b.Warmup)
 	}
 	if rps, ok := b.Throughput["requests_per_second"].(float64); ok {
 		fmt.Fprintf(&t, "| Replay throughput | %s streamed responses/s, one client | `make bench`, %v sequential requests |\n", thousands(int(rps)), b.Throughput["requests"])
@@ -335,11 +338,34 @@ func round(v float64, places int) float64 {
 	return float64(int(v*p+0.5)) / p
 }
 
-func readmeSection() (string, error) {
+// blocks are the generated README sections, by marker name.
+func blocks(s Stats, b *benchResults) map[string]string {
+	return map[string]string{"STATS": table(s, b), "HEADLINE": headline(b)}
+}
+
+func headline(b *benchResults) string {
+	if b == nil {
+		return "Run `make bench` to measure the headline number.\n"
+	}
+	for _, m := range b.Metrics {
+		if m.Name == "chunk_overhead_passthrough" {
+			return fmt.Sprintf("**Tape adds %s per stream chunk at the median (p95 %s)** while relaying a live stream, measured over %d paired runs against a fake provider with a fixed delay. Reproduce with `make bench`.\n",
+				micros(m.P50), micros(m.P95), b.Runs)
+		}
+	}
+	return "Run `make bench` to measure the headline number.\n"
+}
+
+func markers(name string) (string, string) {
+	return "<!-- " + name + ":START -->", "<!-- " + name + ":END -->"
+}
+
+func readmeSection(name string) (string, error) {
 	data, err := os.ReadFile(readme)
 	if err != nil {
 		return "", err
 	}
+	startMarker, endMarker := markers(name)
 	start := bytes.Index(data, []byte(startMarker))
 	end := bytes.Index(data, []byte(endMarker))
 	if start < 0 || end < start {
@@ -353,14 +379,18 @@ func writeReadme(s Stats) error {
 	if err != nil {
 		return err
 	}
-	start := bytes.Index(data, []byte(startMarker))
-	end := bytes.Index(data, []byte(endMarker))
-	if start < 0 || end < start {
-		return fmt.Errorf("README has no %s ... %s block", startMarker, endMarker)
+	for name, content := range blocks(s, loadBench()) {
+		startMarker, endMarker := markers(name)
+		start := bytes.Index(data, []byte(startMarker))
+		end := bytes.Index(data, []byte(endMarker))
+		if start < 0 || end < start {
+			return fmt.Errorf("README has no %s ... %s block", startMarker, endMarker)
+		}
+		var out bytes.Buffer
+		out.Write(data[:start+len(startMarker)])
+		out.WriteString("\n" + content)
+		out.Write(data[end:])
+		data = out.Bytes()
 	}
-	var out bytes.Buffer
-	out.Write(data[:start+len(startMarker)])
-	out.WriteString("\n" + table(s, loadBench()))
-	out.Write(data[end:])
-	return os.WriteFile(readme, out.Bytes(), 0o644)
+	return os.WriteFile(readme, data, 0o644)
 }
