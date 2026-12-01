@@ -1,0 +1,62 @@
+name: "Tape: LLM replay proxy"
+description: "Start the Tape proxy in replay mode so tests run against recorded LLM traffic, with no API keys."
+branding:
+  icon: play-circle
+  color: orange
+inputs:
+  tapes:
+    description: "Directory of tapes, relative to the workspace."
+    default: "tapes"
+  port:
+    description: "Port to listen on (127.0.0.1)."
+    default: "8787"
+  mode:
+    description: "replay (default), record or passthrough."
+    default: "replay"
+  upstream:
+    description: "Upstream base URL; only used in record and passthrough modes."
+    default: ""
+  timing:
+    description: "Replay timing: instant, original or scaled:<factor>."
+    default: "instant"
+  ignore:
+    description: "Comma-separated request body fields left out of matching."
+    default: "user,metadata"
+outputs:
+  url:
+    description: "Base URL of the running proxy, e.g. http://127.0.0.1:8787"
+    value: ${{ steps.start.outputs.url }}
+runs:
+  using: composite
+  steps:
+    - id: go
+      shell: bash
+      run: |
+        if command -v go >/dev/null 2>&1; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "present=false" >> "$GITHUB_OUTPUT"; fi
+    - if: steps.go.outputs.present != 'true'
+      uses: actions/setup-go@v7.1.0
+      with:
+        go-version-file: ${{ github.action_path }}/go.mod
+        cache: false
+    - shell: bash
+      run: go build -C "$GITHUB_ACTION_PATH" -trimpath -o "$RUNNER_TEMP/tape" ./cmd/tape
+    - id: start
+      shell: bash
+      env:
+        TAPE_TAPES: ${{ inputs.tapes }}
+        TAPE_MODE: ${{ inputs.mode }}
+        TAPE_UPSTREAM: ${{ inputs.upstream }}
+        TAPE_TIMING: ${{ inputs.timing }}
+        TAPE_IGNORE: ${{ inputs.ignore }}
+        TAPE_PORT: ${{ inputs.port }}
+      run: |
+        url="http://127.0.0.1:${TAPE_PORT}"
+        TAPE_LISTEN="127.0.0.1:${TAPE_PORT}" nohup "$RUNNER_TEMP/tape" serve > "$RUNNER_TEMP/tape.log" 2>&1 &
+        for _ in $(seq 100); do
+          if curl -fs "$url/__tape/health" >/dev/null; then break; fi
+          sleep 0.1
+        done
+        curl -fsS "$url/__tape/health" || { cat "$RUNNER_TEMP/tape.log"; exit 1; }
+        echo "url=$url" >> "$GITHUB_OUTPUT"
+        echo "TAPE_URL=$url" >> "$GITHUB_ENV"
+        echo "$RUNNER_TEMP" >> "$GITHUB_PATH"

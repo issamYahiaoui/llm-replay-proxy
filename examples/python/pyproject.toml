@@ -1,0 +1,18 @@
+[project]
+name = "tape-example"
+version = "0.0.0"
+description = "Replays a Tape recording with the official OpenAI Python SDK."
+requires-python = ">=3.12"
+dependencies = ["openai>=3.61,<4"]
+
+[dependency-groups]
+dev = ["pytest>=9.2", "ruff>=0.14", "pyright>=1.1.400"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.pyright]
+typeCheckingMode = "strict"
+
+[tool.pytest.ini_options]
+testpaths = ["."]
