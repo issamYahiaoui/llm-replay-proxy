@@ -38,7 +38,8 @@ jobs:
           go-version-file: go.mod
       - uses: actions/setup-node@v7.1.0
         with:
-          node-version: 22
+          # semantic-release 26 requires Node >= 26.13; this job only runs release tooling.
+          node-version: 26
       - name: Install VHS, ttyd and ffmpeg for the demo
         uses: charmbracelet/vhs-action@v2.1.1
       - name: Seed v0.0.0 so the first release stays below 1.0.0
@@ -50,6 +51,8 @@ jobs:
       - id: semrel
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # vhs-action leaves CI empty, which would make semantic-release a dry run.
+          CI: "true"
         run: >
           npx --yes
           -p semantic-release@26.0.1
