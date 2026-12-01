@@ -5,7 +5,16 @@ url="${1:?usage: smoke-site.sh <url> <version>}"
 version="${2:?usage: smoke-site.sh <url> <version>}"
 url="${url%/}"
 echo "smoke testing $url (v$version)"
-page=$(curl -fsS --retry 5 --retry-delay 3 --retry-all-errors "$url/")
+# A new workers.dev route can answer 404 for a minute or two after the first
+# deploy, so wait up to 3 minutes for the page before checking it.
+page=""
+for attempt in $(seq 1 36); do
+  if page=$(curl -fsS "$url/" 2>/dev/null); then break; fi
+  echo "attempt $attempt: $url/ not ready yet"
+  page=""
+  sleep 5
+done
+[ -n "$page" ] || { echo "$url/ did not answer 200 within 3 minutes"; exit 1; }
 grep -q "Tape" <<<"$page" || { echo "page does not mention Tape"; exit 1; }
 grep -q "v$version" <<<"$page" || { echo "page is not version $version"; exit 1; }
 for path in demo.gif walkthrough.mp4 results.json; do
