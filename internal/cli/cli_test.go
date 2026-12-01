@@ -1,0 +1,153 @@
+package cli
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/issamYahiaoui/llm-replay-proxy/internal/application"
+	"github.com/issamYahiaoui/llm-replay-proxy/internal/domain"
+	"github.com/issamYahiaoui/llm-replay-proxy/internal/fakellm"
+)
+
+func fakeEnv(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+
+func TestParseServeDefaultsAndEnv(t *testing.T) {
+	cfg, err := ParseServe(nil, fakeEnv(nil), io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Mode != application.ModeReplay || cfg.Listen != "127.0.0.1:8787" || cfg.Dir != "tapes" || cfg.Timing.String() != "instant" {
+		t.Fatalf("defaults: %+v", cfg)
+	}
+	if strings.Join(cfg.IgnoredFields, ",") != strings.Join(domain.DefaultIgnoredFields, ",") {
+		t.Fatalf("ignored: %v", cfg.IgnoredFields)
+	}
+	cfg, err = ParseServe([]string{"--timing", "scaled:0.5"}, fakeEnv(map[string]string{
+		"TAPE_MODE": "record", "TAPE_UPSTREAM": "https://api.openai.com", "TAPE_IGNORE": "user, seed",
+	}), io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Mode != application.ModeRecord || cfg.Timing.String() != "scaled:0.5" || len(cfg.IgnoredFields) != 2 {
+		t.Fatalf("env: %+v", cfg)
+	}
+}
+
+func TestParseServeRejectsBadConfig(t *testing.T) {
+	cases := [][]string{
+		{"--mode", "record"},
+		{"--mode", "rewind"},
+		{"--timing", "fast"},
+		{"--tapes", " "},
+		{"--log", "xml"},
+		{"extra"},
+	}
+	for _, args := range cases {
+		if _, err := ParseServe(args, fakeEnv(nil), io.Discard); err == nil {
+			t.Errorf("%v: want error", args)
+		}
+	}
+}
+
+func TestMainCommands(t *testing.T) {
+	var out, errb bytes.Buffer
+	if code := Main([]string{"version"}, &out, &errb); code != 0 || strings.TrimSpace(out.String()) != Version {
+		t.Fatalf("version: %d %q", code, out.String())
+	}
+	if code := Main(nil, &out, &errb); code != 2 {
+		t.Fatalf("no args: %d", code)
+	}
+	if code := Main([]string{"nope"}, &out, &errb); code != 2 {
+		t.Fatalf("unknown: %d", code)
+	}
+	if code := Main([]string{"serve", "--mode", "x"}, &out, &errb); code != 1 {
+		t.Fatalf("bad serve: %d", code)
+	}
+}
+
+func freeAddr(t *testing.T) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ln.Close() }()
+	return ln.Addr().String()
+}
+
+func waitHealthy(t *testing.T, base string) {
+	t.Helper()
+	for range 100 {
+		if resp, err := http.Get(base + "/__tape/health"); err == nil {
+			_ = resp.Body.Close()
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("proxy did not start")
+}
+
+// TestServeRecordReplayAndReport runs the real serve command end to end.
+func TestServeRecordReplayAndReport(t *testing.T) {
+	fake := httptest.NewServer(fakellm.Server{Words: 3})
+	defer fake.Close()
+	dir := filepath.Join(t.TempDir(), "tapes")
+	reportFile := filepath.Join(t.TempDir(), "report.json")
+	body := `{"model":"m","stream":true,"messages":[]}`
+
+	run := func(mode string, extra ...string) (string, func() string) {
+		addr := freeAddr(t)
+		var stderr bytes.Buffer
+		done := make(chan struct{})
+		args := append([]string{"serve", "--mode", mode, "--listen", addr, "--tapes", dir, "--upstream", fake.URL}, extra...)
+		go func() { Main(args, io.Discard, &stderr); close(done) }()
+		base := "http://" + addr
+		waitHealthy(t, base)
+		return base, func() string {
+			_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
+			<-done
+			return stderr.String()
+		}
+	}
+
+	base, stop := run("record")
+	resp, err := http.Post(base+"/v1/chat/completions", "application/json", strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if log := stop(); !strings.Contains(log, "recorded  1") {
+		t.Fatalf("record report:\n%s", log)
+	}
+
+	base, stop = run("replay", "--report-file", reportFile)
+	resp, err = http.Post(base+"/v1/chat/completions", "application/json", strings.NewReader(body))
+	if err != nil || resp.StatusCode != 200 {
+		t.Fatalf("replay: %v %v", resp, err)
+	}
+	_ = resp.Body.Close()
+	var out bytes.Buffer
+	if code := Main([]string{"report", "--url", base, "--strict"}, &out, io.Discard); code != 0 || !strings.Contains(out.String(), "result: ok") {
+		t.Fatalf("report command: %d\n%s", code, out.String())
+	}
+	stop()
+	data, err := os.ReadFile(reportFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rep domain.Report
+	if err := json.Unmarshal(data, &rep); err != nil || len(rep.Used) != 1 {
+		t.Fatalf("report file: %s %v", data, err)
+	}
+}

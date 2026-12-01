@@ -1,0 +1,96 @@
+// Package cli is the command-line transport: config, the serve command and
+// the report command.
+package cli
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
+	"github.com/issamYahiaoui/llm-replay-proxy/internal/application"
+	"github.com/issamYahiaoui/llm-replay-proxy/internal/domain"
+)
+
+// Config is the validated serve configuration.
+type Config struct {
+	Mode          application.Mode
+	Listen        string
+	Upstream      string
+	Dir           string
+	Timing        domain.Timing
+	IgnoredFields []string
+	SecretHeaders []string
+	ReportFile    string
+	LogFormat     string
+}
+
+// env reads TAPE_<NAME>, falling back to def.
+func env(getenv func(string) string, name, def string) string {
+	if v := getenv("TAPE_" + name); v != "" {
+		return v
+	}
+	return def
+}
+
+// ParseServe parses flags, with TAPE_* environment variables as defaults.
+func ParseServe(args []string, getenv func(string) string, stderr io.Writer) (Config, error) {
+	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	mode := fs.String("mode", env(getenv, "MODE", "replay"), "passthrough, record or replay (TAPE_MODE)")
+	listen := fs.String("listen", env(getenv, "LISTEN", "127.0.0.1:8787"), "address to listen on (TAPE_LISTEN)")
+	upstream := fs.String("upstream", env(getenv, "UPSTREAM", ""), "upstream base URL, e.g. https://api.openai.com (TAPE_UPSTREAM)")
+	dir := fs.String("tapes", env(getenv, "TAPES", "tapes"), "tape directory (TAPE_TAPES)")
+	timing := fs.String("timing", env(getenv, "TIMING", "instant"), "replay timing: instant, original or scaled:<factor> (TAPE_TIMING)")
+	ignore := fs.String("ignore", env(getenv, "IGNORE", strings.Join(domain.DefaultIgnoredFields, ",")), "comma-separated request body fields left out of matching (TAPE_IGNORE)")
+	secrets := fs.String("secret-headers", env(getenv, "SECRET_HEADERS", ""), "extra headers to scrub, comma-separated (TAPE_SECRET_HEADERS)")
+	report := fs.String("report-file", env(getenv, "REPORT_FILE", ""), "write the JSON report here on shutdown (TAPE_REPORT_FILE)")
+	logFormat := fs.String("log", env(getenv, "LOG", "text"), "log format: text or json (TAPE_LOG)")
+	if err := fs.Parse(args); err != nil {
+		return Config{}, err
+	}
+	if fs.NArg() > 0 {
+		return Config{}, fmt.Errorf("unexpected arguments: %v", fs.Args())
+	}
+	return validate(*mode, *listen, *upstream, *dir, *timing, *ignore, *secrets, *report, *logFormat)
+}
+
+func validate(mode, listen, upstream, dir, timing, ignore, secrets, report, logFormat string) (Config, error) {
+	m, err := application.ParseMode(mode)
+	if err != nil {
+		return Config{}, err
+	}
+	t, err := domain.ParseTiming(timing)
+	if err != nil {
+		return Config{}, err
+	}
+	if m != application.ModeReplay && upstream == "" {
+		return Config{}, fmt.Errorf("mode %s needs --upstream (or TAPE_UPSTREAM)", m)
+	}
+	if strings.TrimSpace(dir) == "" {
+		return Config{}, errors.New("--tapes must not be empty")
+	}
+	if logFormat != "text" && logFormat != "json" {
+		return Config{}, fmt.Errorf("log %q: want text or json", logFormat)
+	}
+	return Config{
+		Mode: m, Listen: listen, Upstream: upstream, Dir: dir, Timing: t,
+		IgnoredFields: splitList(ignore), SecretHeaders: splitList(secrets),
+		ReportFile: report, LogFormat: logFormat,
+	}, nil
+}
+
+func splitList(s string) []string {
+	var out []string
+	for _, p := range strings.Split(s, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// Getenv is os.Getenv, exposed so main can pass it in.
+var Getenv = os.Getenv

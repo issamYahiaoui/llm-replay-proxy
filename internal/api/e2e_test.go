@@ -1,0 +1,198 @@
+package api_test
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/issamYahiaoui/llm-replay-proxy/internal/adapters/filestore"
+	"github.com/issamYahiaoui/llm-replay-proxy/internal/adapters/upstream"
+	"github.com/issamYahiaoui/llm-replay-proxy/internal/api"
+	"github.com/issamYahiaoui/llm-replay-proxy/internal/application"
+	"github.com/issamYahiaoui/llm-replay-proxy/internal/domain"
+	"github.com/issamYahiaoui/llm-replay-proxy/internal/fakellm"
+)
+
+const seededKey = "sk-proj-SEEDEDe2eKEY0123456789abcdefgh"
+
+func startProxy(t *testing.T, mode application.Mode, dir, upstreamURL string, timing domain.Timing) *httptest.Server {
+	t.Helper()
+	cfg := application.Config{Mode: mode, Store: filestore.New(dir), Timing: timing}
+	if upstreamURL != "" {
+		up, err := upstream.New(upstreamURL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg.Upstream = up
+	}
+	p := application.New(cfg)
+	if mode == application.ModeReplay {
+		if _, err := p.Load(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	srv := httptest.NewServer(api.New(p, slog.New(slog.NewTextHandler(io.Discard, nil))))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// readChunks returns the body as the client received it, one entry per Read.
+func readChunks(t *testing.T, resp *http.Response) []string {
+	t.Helper()
+	defer func() { _ = resp.Body.Close() }()
+	var out []string
+	buf := make([]byte, 64*1024)
+	for {
+		n, err := resp.Body.Read(buf)
+		if n > 0 {
+			out = append(out, string(buf[:n]))
+		}
+		if errors.Is(err, io.EOF) {
+			return out
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func post(t *testing.T, url, path, body string) *http.Response {
+	t.Helper()
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, url+path, strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+seededKey)
+	req.Header.Set("X-Api-Key", seededKey)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp
+}
+
+const chatBody = `{"model":"gpt-test","stream":true,"messages":[{"role":"user","content":"What does Tape do?"}]}`
+
+// TestStreamReplaysWithIdenticalChunkBoundaries is the spec's first
+// acceptance check: record a stream, replay it, byte-compare every chunk.
+func TestStreamReplaysWithIdenticalChunkBoundaries(t *testing.T) {
+	for _, tc := range []struct{ name, path string }{
+		{"openai", "/v1/chat/completions"},
+		{"anthropic", "/v1/messages"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := httptest.NewServer(fakellm.Server{ChunkDelay: 15 * time.Millisecond, Words: 6})
+			defer fake.Close()
+			dir := t.TempDir()
+
+			direct := readChunks(t, post(t, fake.URL, tc.path, chatBody))
+			recorder := startProxy(t, application.ModeRecord, dir, fake.URL, nil)
+			recorded := readChunks(t, post(t, recorder.URL, tc.path, chatBody))
+			assertSame(t, "record vs direct", recorded, direct)
+
+			tapes, err := filestore.New(dir).List(t.Context())
+			if err != nil || len(tapes) != 1 {
+				t.Fatalf("tapes: %d, %v", len(tapes), err)
+			}
+			var onTape []string
+			for _, c := range tapes[0].Response.Chunks {
+				onTape = append(onTape, string(c.Data))
+			}
+			assertSame(t, "tape vs direct", onTape, direct)
+
+			replayer := startProxy(t, application.ModeReplay, dir, "", domain.Original())
+			replayed := readChunks(t, post(t, replayer.URL, tc.path, chatBody))
+			assertSame(t, "replay vs tape", replayed, onTape)
+		})
+	}
+}
+
+func assertSame(t *testing.T, label string, got, want []string) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Fatalf("%s: %d chunks, want %d\ngot:  %q\nwant: %q", label, len(got), len(want), got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("%s: chunk %d differs\ngot:  %q\nwant: %q", label, i, got[i], want[i])
+		}
+	}
+}
+
+func TestNoTapeContainsASeededSecret(t *testing.T) {
+	fake := httptest.NewServer(fakellm.Server{Words: 3})
+	defer fake.Close()
+	dir := t.TempDir()
+	rec := startProxy(t, application.ModeRecord, dir, fake.URL, nil)
+	_ = readChunks(t, post(t, rec.URL, "/v1/chat/completions", chatBody))
+	_ = readChunks(t, post(t, rec.URL, "/v1/chat/completions?key="+seededKey, `{"model":"gpt-test"}`))
+	_ = readChunks(t, post(t, rec.URL, "/v1/messages", chatBody))
+
+	files, _ := filepath.Glob(filepath.Join(dir, "*.json"))
+	if len(files) != 3 {
+		t.Fatalf("want 3 tapes, got %d", len(files))
+	}
+	for _, f := range files {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(data), "SEEDED") || strings.Contains(string(data), seededKey) {
+			t.Errorf("%s contains the seeded key:\n%s", f, data)
+		}
+	}
+}
+
+func TestReplayMissReturns404WithDiff(t *testing.T) {
+	fake := httptest.NewServer(fakellm.Server{Words: 2})
+	defer fake.Close()
+	dir := t.TempDir()
+	rec := startProxy(t, application.ModeRecord, dir, fake.URL, nil)
+	_ = readChunks(t, post(t, rec.URL, "/v1/chat/completions", chatBody))
+
+	rep := startProxy(t, application.ModeReplay, dir, "", nil)
+	resp := post(t, rep.URL, "/v1/chat/completions", strings.Replace(chatBody, "gpt-test", "gpt-other", 1))
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("status %d", resp.StatusCode)
+	}
+	var body struct {
+		Error struct{ Type, Message string } `json:"error"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Error.Type != "tape_no_match" || !strings.Contains(body.Error.Message, `+   "model": "gpt-other",`) {
+		t.Fatalf("error body: %+v", body)
+	}
+
+	report, err := http.Get(rep.URL + api.ControlPrefix + "report?format=text")
+	if err != nil {
+		t.Fatal(err)
+	}
+	txt, _ := io.ReadAll(report.Body)
+	_ = report.Body.Close()
+	if !strings.Contains(string(txt), "missing   1") || !strings.Contains(string(txt), "unused    1") {
+		t.Fatalf("report:\n%s", txt)
+	}
+}
+
+func TestHealthAndUpstreamFailure(t *testing.T) {
+	p := startProxy(t, application.ModePassthrough, t.TempDir(), "http://127.0.0.1:1", nil)
+	resp, err := http.Get(p.URL + api.ControlPrefix + "health")
+	if err != nil || resp.StatusCode != 200 {
+		t.Fatalf("health: %v %v", resp, err)
+	}
+	_ = resp.Body.Close()
+	bad := post(t, p.URL, "/v1/x", "{}")
+	_ = bad.Body.Close()
+	if bad.StatusCode != http.StatusBadGateway {
+		t.Fatalf("unreachable upstream: status %d", bad.StatusCode)
+	}
+}

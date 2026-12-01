@@ -1,0 +1,157 @@
+package domain
+
+import (
+	"bytes"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+)
+
+// Redacted replaces every secret written to a tape.
+const Redacted = "[scrubbed]"
+
+// DefaultSecretHeaders are removed from every tape. Matching is case-insensitive.
+var DefaultSecretHeaders = []string{
+	"Authorization", "Proxy-Authorization", "X-Api-Key", "Api-Key", "X-Goog-Api-Key",
+	"Cookie", "Set-Cookie", "OpenAI-Organization", "OpenAI-Project",
+}
+
+// DefaultSecretQueryParams are redacted in request query strings.
+var DefaultSecretQueryParams = []string{"key", "api_key", "apikey", "access_token", "token"}
+
+// secretPatterns catch provider keys that appear outside the known headers,
+// for example echoed back in an error body.
+var secretPatterns = []*regexp.Regexp{
+	regexp.MustCompile(`sk-[A-Za-z0-9_\-]{16,}`),
+	regexp.MustCompile(`AIza[0-9A-Za-z_\-]{30,}`),
+	regexp.MustCompile(`(?i)bearer\s+[A-Za-z0-9._\-]{12,}`),
+}
+
+// Scrubber removes secrets from a request/response pair before it reaches a tape.
+type Scrubber struct {
+	headers map[string]bool
+	params  map[string]bool
+}
+
+// NewScrubber builds a scrubber for the default secret headers plus extra ones.
+func NewScrubber(extraHeaders []string) Scrubber {
+	s := Scrubber{headers: map[string]bool{}, params: map[string]bool{}}
+	for _, h := range append(append([]string{}, DefaultSecretHeaders...), extraHeaders...) {
+		if h = strings.TrimSpace(h); h != "" {
+			s.headers[http.CanonicalHeaderKey(h)] = true
+		}
+	}
+	for _, p := range DefaultSecretQueryParams {
+		s.params[p] = true
+	}
+	return s
+}
+
+// Request returns a copy of r with secrets redacted.
+func (s Scrubber) Request(r Request) Request {
+	secrets := s.secretValues(r.Headers, r.Query)
+	out := r
+	out.Headers = s.headersCopy(r.Headers)
+	out.Query = s.query(r.Query)
+	out.Body = redact(r.Body, secrets)
+	return out
+}
+
+// Tape returns a copy of t with secrets redacted from both sides. Header
+// values taken from the request are also removed anywhere they reappear.
+func (s Scrubber) Tape(t Tape) Tape {
+	secrets := s.secretValues(t.Request.Headers, t.Request.Query)
+	out := t
+	out.Request = s.Request(t.Request)
+	out.Response.Headers = s.headersCopy(t.Response.Headers)
+	out.Response.Body = redact(t.Response.Body, secrets)
+	if t.Response.Chunks != nil {
+		out.Response.Chunks = make([]Chunk, len(t.Response.Chunks))
+		for i, c := range t.Response.Chunks {
+			out.Response.Chunks[i] = Chunk{Delay: c.Delay, Data: redact(c.Data, secrets)}
+		}
+	}
+	return out
+}
+
+// secretValues collects the literal secret values carried by a request, so
+// they can be removed even where no pattern would catch them.
+func (s Scrubber) secretValues(h http.Header, rawQuery string) [][]byte {
+	var out [][]byte
+	add := func(v string) {
+		v = strings.TrimSpace(v)
+		if lower := strings.ToLower(v); strings.HasPrefix(lower, "bearer ") || strings.HasPrefix(lower, "basic ") {
+			v = strings.TrimSpace(v[strings.IndexByte(v, ' ')+1:])
+		}
+		if len(v) >= 8 {
+			out = append(out, []byte(v))
+		}
+	}
+	for k, vs := range h {
+		if s.headers[http.CanonicalHeaderKey(k)] {
+			for _, v := range vs {
+				add(v)
+			}
+		}
+	}
+	if q, err := url.ParseQuery(rawQuery); err == nil {
+		for k, vs := range q {
+			if s.params[strings.ToLower(k)] {
+				for _, v := range vs {
+					add(v)
+				}
+			}
+		}
+	}
+	return out
+}
+
+func (s Scrubber) headersCopy(h http.Header) http.Header {
+	if h == nil {
+		return nil
+	}
+	out := http.Header{}
+	for k, vs := range h {
+		if s.headers[http.CanonicalHeaderKey(k)] {
+			continue
+		}
+		out[k] = append([]string(nil), vs...)
+	}
+	return out
+}
+
+func (s Scrubber) query(raw string) string {
+	if raw == "" {
+		return raw
+	}
+	q, err := url.ParseQuery(raw)
+	if err != nil {
+		return string(redact([]byte(raw), nil))
+	}
+	changed := false
+	for k := range q {
+		if s.params[strings.ToLower(k)] {
+			q[k] = []string{Redacted}
+			changed = true
+		}
+	}
+	if !changed {
+		return raw
+	}
+	return q.Encode()
+}
+
+func redact(b []byte, secrets [][]byte) []byte {
+	if len(b) == 0 {
+		return b
+	}
+	out := append([]byte(nil), b...)
+	for _, sec := range secrets {
+		out = bytes.ReplaceAll(out, sec, []byte(Redacted))
+	}
+	for _, re := range secretPatterns {
+		out = re.ReplaceAll(out, []byte(Redacted))
+	}
+	return out
+}
