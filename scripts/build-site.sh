@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Assembles the static site served on Cloudflare into site/dist.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p site/dist
+find site/dist -mindepth 1 -delete
+cp site/index.html site/404.html site/dist/
+cp assets/logo-light.svg assets/logo-dark.svg assets/banner-dark.svg site/dist/
+for f in assets/demo.gif assets/demo.png docs/walkthrough.mp4 bench/results.json bench/stats.json; do
+  if [ -f "$f" ]; then cp "$f" site/dist/; fi
+done
+sed -i "s/__VERSION__/$(cat VERSION)/g" site/dist/index.html
+ls -1 site/dist

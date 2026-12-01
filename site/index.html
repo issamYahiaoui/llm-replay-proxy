@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tape: LLM replay proxy</title>
+<meta name="description" content="Record real LLM API traffic once, replay it byte for byte in tests, in any language.">
+<link rel="icon" href="logo-light.svg" type="image/svg+xml">
+<style>
+  :root { --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --accent: #E4572E; --code: #f6f8fa; --line: #d1d9e0; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0d1117; --fg: #e6edf3; --muted: #9198a1; --code: #161b22; --line: #30363d; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+  main { max-width: 880px; margin: 0 auto; padding: 32px 16px 64px; }
+  header { display: flex; gap: 16px; align-items: center; }
+  header img { width: 48px; height: 48px; }
+  h1 { margin: 0; font-size: 2rem; }
+  h2 { margin-top: 2.2rem; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+  .pitch { color: var(--muted); margin: 4px 0 0; }
+  .media { width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--line); }
+  pre { background: var(--code); padding: 12px 14px; border-radius: 8px; overflow-x: auto; }
+  code { font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; display: block; overflow-x: auto; }
+  th, td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+  a { color: var(--accent); }
+  .dark-only { display: none; }
+  @media (prefers-color-scheme: dark) { .light-only { display: none; } .dark-only { display: inline; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img class="light-only" src="logo-light.svg" alt="">
+    <img class="dark-only" src="logo-dark.svg" alt="">
+    <div>
+      <h1>📼 Tape <small style="font-size:.9rem;color:var(--muted)">v__VERSION__</small></h1>
+      <p class="pitch">Record real LLM API traffic once, replay it byte for byte in tests, in any language.</p>
+    </div>
+  </header>
+
+  <h2>Demo</h2>
+  <img class="media" src="demo.gif" alt="Terminal: Tape records a streamed chat completion from a fake LLM, replays it with no network or key, and fails a changed request with a diff.">
+
+  <h2>Walkthrough</h2>
+  <video class="media" src="walkthrough.mp4" controls preload="metadata" poster="demo.png"></video>
+
+  <h2>Quickstart</h2>
+<pre><code>go install github.com/issamYahiaoui/llm-replay-proxy/cmd/tape@latest
+tape serve --mode record --upstream https://api.openai.com   # once, with a real key
+tape serve --mode replay                                     # in tests, no key</code></pre>
+  <p>Point your SDK's base URL at <code>http://127.0.0.1:8787/v1</code> (OpenAI) or <code>http://127.0.0.1:8787</code> (Anthropic).</p>
+
+  <h2>By the numbers</h2>
+  <div id="numbers"><p>Loading <a href="results.json">results.json</a>…</p></div>
+
+  <p style="margin-top:3rem;color:var(--muted)">Source, docs and tape format: see the repository README. MIT licensed.</p>
+</main>
+<script>
+  // Renders the benchmark rows from the committed results, so the site shows
+  // the same numbers as the README.
+  fetch('results.json').then(r => r.json()).then(b => {
+    const fmt = v => v >= 1000 ? (v / 1000).toFixed(2) + ' ms' : Math.round(v) + ' µs';
+    const rows = b.metrics.map(m => `<tr><td>${m.description}</td><td>p50 ${fmt(m.p50)}, p95 ${fmt(m.p95)}</td></tr>`).join('');
+    const rps = Math.round(b.replay_throughput.requests_per_second).toLocaleString('en');
+    document.getElementById('numbers').innerHTML =
+      `<table><tr><th>What</th><th>Number</th></tr>${rows}<tr><td>Replay throughput, one client</td><td>${rps} streamed responses/s</td></tr></table>` +
+      `<p style="color:var(--muted)">${b.runs} runs after ${b.warmup} warm-up, ${b.machine}, commit ${b.commit}, ${b.date.slice(0, 10)}.</p>`;
+  }).catch(() => { document.getElementById('numbers').textContent = 'No benchmark results in this build.'; });
+</script>
+</body>
+</html>
