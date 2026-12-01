@@ -17,7 +17,7 @@ Record real LLM API traffic once, replay it byte for byte in tests, in any langu
 
 The demo is generated from [`demo/demo.tape`](demo/demo.tape) on every release ([still image](assets/demo.png)).
 **Walkthrough video (2 min):** [`docs/walkthrough.mp4`](docs/walkthrough.mp4), generated from [`demo/walkthrough.tape`](demo/walkthrough.tape).
-**Live site:** a static page with the demo, the video and the latest benchmark, deployed to Cloudflare Workers by the release workflow. Its URL is printed by the deploy job and set as the repo website.
+**Live site:** [llm-replay-proxy.mr-issam-yahiaoui.workers.dev](https://llm-replay-proxy.mr-issam-yahiaoui.workers.dev): the demo, the video and the latest benchmark, deployed to Cloudflare Workers by the release workflow.
 
 ## Quickstart
 
