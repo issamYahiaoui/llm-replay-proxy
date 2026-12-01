@@ -1,0 +1,30 @@
+# docker compose up            -> tape replaying the example tapes on :8787
+# docker compose --profile record up -> tape recording from the fake LLM into ./tapes
+services:
+  tape:
+    build: .
+    image: llm-replay-proxy:local
+    command: ["serve", "--mode", "replay"]
+    environment:
+      TAPE_TAPES: /tapes
+    volumes:
+      - ./examples/tapes:/tapes:ro
+    ports:
+      - "8787:8787"
+
+  fakellm:
+    image: llm-replay-proxy:local
+    build: .
+    entrypoint: ["/fakellm", "--listen", "0.0.0.0:9090"]
+    profiles: ["record"]
+
+  tape-record:
+    image: llm-replay-proxy:local
+    build: .
+    command: ["serve", "--mode", "record", "--upstream", "http://fakellm:9090"]
+    volumes:
+      - ./tapes:/tapes
+    ports:
+      - "8788:8787"
+    depends_on: [fakellm]
+    profiles: ["record"]
