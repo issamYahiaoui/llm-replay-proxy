@@ -1,0 +1,109 @@
+name: Release
+
+# Runs only after CI passed on main: semantic-release cuts the version,
+# writes CHANGELOG.md, regenerates the demo and attaches binaries; then the
+# static site is deployed to Cloudflare and smoke-tested.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      version: ${{ steps.semrel.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+      - name: Stay on main for semantic-release
+        run: git checkout -B main "${{ github.event.workflow_run.head_sha }}"
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 22
+      - name: Install VHS, ttyd and ffmpeg for the demo
+        uses: charmbracelet/vhs-action@v2.1.1
+      - name: Seed v0.0.0 so the first release stays below 1.0.0
+        run: |
+          if [ -z "$(git tag --list 'v*')" ]; then
+            git tag v0.0.0 "$(git rev-list --max-parents=0 HEAD | tail -1)"
+            git push origin v0.0.0
+          fi
+      - id: semrel
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >
+          npx --yes
+          -p semantic-release@26.0.1
+          -p @semantic-release/changelog@7.0.0
+          -p @semantic-release/git@11.0.1
+          -p @semantic-release/exec@7.1.0
+          -p @semantic-release/github@12.0.11
+          -p conventional-changelog-conventionalcommits@10.4.1
+          semantic-release
+
+  deploy:
+    needs: release
+    if: needs.release.outputs.version != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      VERSION: ${{ needs.release.outputs.version }}
+    steps:
+      - id: secrets
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::notice title=Deploy skipped::CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are not set; the site was not deployed."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.secrets.outputs.present == 'true'
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: v${{ needs.release.outputs.version }}
+      - if: steps.secrets.outputs.present == 'true'
+        run: ./scripts/build-site.sh
+      - if: steps.secrets.outputs.present == 'true'
+        id: wrangler
+        uses: cloudflare/wrangler-action@v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4.170.0"
+          command: deploy
+      - if: steps.secrets.outputs.present == 'true'
+        name: Smoke test the live site
+        env:
+          URL: ${{ steps.wrangler.outputs.deployment-url }}
+        run: ./scripts/smoke-site.sh "$URL" "$VERSION"
+      - if: failure() && steps.secrets.outputs.present == 'true'
+        name: Report the failed smoke test on the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          id=$(gh api "repos/${{ github.repository }}/releases/tags/v${VERSION}" --jq .id)
+          body=$(gh api "repos/${{ github.repository }}/releases/$id" --jq .body)
+          gh api -X PATCH "repos/${{ github.repository }}/releases/$id" \
+            -f body="$(printf '> [!WARNING]\n> Deploy or smoke test failed: %s\n\n%s' "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" "$body")"

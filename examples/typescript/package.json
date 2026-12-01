@@ -1,0 +1,19 @@
+{
+  "name": "tape-example",
+  "private": true,
+  "type": "module",
+  "description": "Replays a Tape recording with the official OpenAI TypeScript SDK.",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "openai": "^7.66.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.0",
+    "vitest": "^4.0.0"
+  }
+}

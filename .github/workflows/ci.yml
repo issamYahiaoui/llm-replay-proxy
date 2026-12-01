@@ -1,0 +1,122 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  commits:
+    name: Conventional commits
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - run: ./scripts/check-commits.sh "${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - uses: golangci/golangci-lint-action@v9.3.0
+        with:
+          version: v2.5.0
+
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: make typecheck
+      - run: go build ./...
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: go test -race -count=1 -coverpkg=./internal/... -coverprofile=coverage.out ./...
+      - run: go tool cover -func=coverage.out | tail -1
+
+  examples:
+    name: Examples (Python, TypeScript, Go) via the GitHub Action
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: pnpm/action-setup@v6.1.1
+        with:
+          version: 10
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 22
+      - name: Start Tape in replay mode (this repo's own action)
+        id: tape
+        uses: ./
+        with:
+          tapes: examples/tapes
+      - name: Go example
+        working-directory: examples/go
+        run: go test -count=1 ./...
+      - name: Python example
+        working-directory: examples/python
+        run: |
+          uv run ruff check . && uv run ruff format --check . && uv run pyright
+          uv run pytest -q
+      - name: TypeScript example
+        working-directory: examples/typescript
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm typecheck
+          pnpm test
+      - name: Tape report (fails if any request had no tape)
+        run: tape report --url "${{ steps.tape.outputs.url }}" --strict
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: docker build -t llm-replay-proxy:ci .
+      - name: Smoke test the image
+        run: |
+          docker run -d --name tape -p 8787:8787 -v "$PWD/examples/tapes:/tapes:ro" llm-replay-proxy:ci serve --mode replay
+          for _ in $(seq 50); do curl -fs http://127.0.0.1:8787/__tape/health && break; sleep 0.2; done
+          curl -fsS http://127.0.0.1:8787/v1/chat/completions -d '{"model":"example-model","stream":true,"messages":[{"role":"user","content":"What does Tape do?"}]}' | grep -q '\[DONE\]'
+          docker images llm-replay-proxy:ci --format 'image size: {{.Size}}'
+
+  numbers:
+    name: By the numbers
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: README table matches bench/stats.json and bench/results.json
+        run: make stats-check
+      - name: Run the benchmark (results uploaded, not committed)
+        run: go run ./tools/bench -runs 200 -warmup 20 -out bench-ci.json
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: bench-results
+          path: bench-ci.json

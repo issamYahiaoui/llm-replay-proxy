@@ -1,0 +1,61 @@
+VERSION ?= $(shell cat VERSION)
+LDFLAGS := -s -w -X github.com/issamYahiaoui/llm-replay-proxy/internal/cli.Version=$(VERSION)
+SCC ?= $(shell go env GOPATH)/bin/scc
+export SCC
+
+.PHONY: dev build test lint typecheck examples record-examples tools bench stats stats-check dist demo site docker
+
+## dev: run the proxy replaying the example tapes on :8787
+dev:
+	go run ./cmd/tape serve --mode replay --tapes examples/tapes
+
+build:
+	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/tape ./cmd/tape
+	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o bin/fakellm ./cmd/fakellm
+
+test:
+	go test -race -count=1 ./...
+
+lint:
+	@test -z "$$(gofmt -l .)" || (gofmt -l . && exit 1)
+	golangci-lint run ./...
+
+typecheck:
+	go vet ./...
+	cd examples/go && go vet ./...
+
+## examples: run the Python, TypeScript and Go examples against examples/tapes
+examples:
+	./scripts/run-examples.sh
+
+record-examples:
+	./scripts/record-example-tapes.sh
+
+tools:
+	@test -x "$(SCC)" || go install github.com/boyter/scc/v3@v3.5.0
+
+## bench: measure overhead and replay throughput into bench/results.json
+bench:
+	go run ./tools/bench -runs 200 -warmup 20
+
+## stats: regenerate bench/stats.json and the README "By the numbers" table
+stats: tools
+	go run ./tools/stats
+
+stats-check: tools
+	go run ./tools/stats --check
+
+## dist: cross-compiled release archives and checksums in dist/
+dist:
+	VERSION=$(VERSION) ./scripts/dist.sh
+
+## demo: render assets/demo.gif and docs/walkthrough.mp4 (needs vhs, ttyd, ffmpeg)
+demo: build
+	./demo/render.sh
+
+## site: assemble the static Cloudflare site into site/dist
+site:
+	./scripts/build-site.sh
+
+docker:
+	docker build --build-arg VERSION=$(VERSION) -t llm-replay-proxy:local .

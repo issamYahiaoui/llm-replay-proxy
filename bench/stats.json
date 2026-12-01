@@ -1,0 +1,16 @@
+{
+  "go_source_lines": 2179,
+  "go_source_files": 18,
+  "go_test_lines": 846,
+  "example_lines": {
+    "Go": 61,
+    "Python": 14,
+    "TypeScript": 19
+  },
+  "tests": 29,
+  "coverage_percent": 89.6,
+  "test_wall_seconds": 1.5,
+  "direct_runtime_dependencies": 0,
+  "binary_bytes": 6820024,
+  "binary_target": "linux/amd64, go1.24.7"
+}
