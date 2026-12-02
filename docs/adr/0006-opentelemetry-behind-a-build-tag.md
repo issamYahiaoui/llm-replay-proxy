@@ -49,7 +49,7 @@ OTLP exporters pulls in about twenty modules (protobuf, gRPC types, x/net).
 
 ## Consequences
 
-- The default binary stays at zero runtime modules; the otel build has nine direct ones.
+- The default binary stays at zero runtime modules; the otel build has seven direct ones (all OpenTelemetry Go modules).
 - Using telemetry means building with `-tags otel` or using the `obs` compose image. Release
   archives do not include an otel build yet.
 - The span covers Tape's side of the call: in replay its duration is the chosen replay timing,
