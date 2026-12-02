@@ -17,20 +17,28 @@ import (
 // Mode selects what the proxy does with each request.
 type Mode string
 
-// The three proxy modes.
+// The proxy modes. ModeRecordMissing replays requests that have a tape and
+// forwards and records only the ones that do not.
 const (
-	ModePassthrough Mode = "passthrough"
-	ModeRecord      Mode = "record"
-	ModeReplay      Mode = "replay"
+	ModePassthrough   Mode = "passthrough"
+	ModeRecord        Mode = "record"
+	ModeReplay        Mode = "replay"
+	ModeRecordMissing Mode = "record-missing"
 )
+
+// UsesTapes reports whether the mode reads existing tapes.
+func (m Mode) UsesTapes() bool { return m == ModeReplay || m == ModeRecordMissing }
+
+// UsesUpstream reports whether the mode may call the upstream provider.
+func (m Mode) UsesUpstream() bool { return m != ModeReplay }
 
 // ParseMode validates a mode name.
 func ParseMode(s string) (Mode, error) {
 	switch m := Mode(strings.ToLower(strings.TrimSpace(s))); m {
-	case ModePassthrough, ModeRecord, ModeReplay:
+	case ModePassthrough, ModeRecord, ModeReplay, ModeRecordMissing:
 		return m, nil
 	default:
-		return "", fmt.Errorf("mode %q: want passthrough, record or replay", s)
+		return "", fmt.Errorf("mode %q: want passthrough, record, replay or record-missing", s)
 	}
 }
 
@@ -67,7 +75,7 @@ type Config struct {
 	Telemetry Telemetry
 }
 
-// Proxy runs one of the three modes over a tape store.
+// Proxy runs one of the modes over a tape store.
 type Proxy struct {
 	cfg      Config
 	matcher  domain.Matcher
@@ -82,9 +90,10 @@ type Proxy struct {
 	missing   []domain.Miss
 	recorded  []string
 	sequences map[string]int
+	taken     map[string]bool
 }
 
-// New builds a proxy. Call Load before serving in replay mode.
+// New builds a proxy. Call Load before serving in replay or record-missing mode.
 func New(cfg Config) *Proxy {
 	if cfg.Timing == nil {
 		cfg.Timing = domain.Instant()
@@ -103,6 +112,7 @@ func New(cfg Config) *Proxy {
 		hits:      map[string]int{},
 		used:      map[string]int{},
 		sequences: map[string]int{},
+		taken:     map[string]bool{},
 	}
 }
 
@@ -121,6 +131,7 @@ func (p *Proxy) Load(ctx context.Context) (int, error) {
 		key := p.matcher.Canonical(t.Request)
 		p.index[key] = append(p.index[key], t)
 		p.names = append(p.names, t.Name)
+		p.taken[t.Name] = true
 	}
 	for key, list := range p.index {
 		sort.Slice(list, func(i, j int) bool { return list[i].Sequence < list[j].Sequence })
@@ -140,6 +151,8 @@ func (p *Proxy) Handle(ctx context.Context, req domain.Request, sink ResponseSin
 	switch p.cfg.Mode {
 	case ModeReplay:
 		return p.replay(ctx, req, sink)
+	case ModeRecordMissing:
+		return p.recordMissing(ctx, req, sink)
 	case ModeRecord:
 		return p.forward(ctx, req, sink, true)
 	default:
@@ -162,7 +175,7 @@ func (p *Proxy) Report() domain.Report {
 	for k, v := range p.used {
 		r.Used[k] = v
 	}
-	if p.cfg.Mode == ModeReplay {
+	if p.cfg.Mode.UsesTapes() {
 		for _, n := range p.names {
 			if p.used[n] == 0 {
 				r.Unused = append(r.Unused, n)
@@ -178,6 +191,20 @@ func (p *Proxy) replay(ctx context.Context, req domain.Request, sink ResponseSin
 	if !ok {
 		return p.miss(req, key)
 	}
+	return p.play(ctx, tape, sink)
+}
+
+// recordMissing replays a matching tape, or forwards the request and records
+// it. The new tape joins the index, so a repeat of the request replays it.
+func (p *Proxy) recordMissing(ctx context.Context, req domain.Request, sink ResponseSink) error {
+	if tape, ok := p.take(p.matcher.Canonical(p.scrubber.Request(req))); ok {
+		return p.play(ctx, tape, sink)
+	}
+	return p.forward(ctx, req, sink, true)
+}
+
+// play writes a tape's response to the sink with the configured timing.
+func (p *Proxy) play(ctx context.Context, tape domain.Tape, sink ResponseSink) error {
 	callFrom(ctx).setTape(tape.Name)
 	if err := p.cfg.Sleeper.Sleep(ctx, p.cfg.Timing.Wait(tape.Response.Latency)); err != nil {
 		return err
@@ -287,16 +314,37 @@ func (p *Proxy) save(ctx context.Context, t domain.Tape) error {
 	t = p.scrubber.Tape(t)
 	fp := p.matcher.Fingerprint(t.Request)
 	p.mu.Lock()
-	p.sequences[fp]++
-	t.Sequence = p.sequences[fp]
-	t.Name = p.matcher.TapeName(t.Request, t.Sequence)
+	// Skip names already on disk: a tape loaded in record-missing mode may
+	// have been named under another --ignore setting. Never overwrite it.
+	for t.Name == "" || p.taken[t.Name] {
+		p.sequences[fp]++
+		t.Sequence = p.sequences[fp]
+		t.Name = p.matcher.TapeName(t.Request, t.Sequence)
+	}
+	p.taken[t.Name] = true
 	p.recorded = append(p.recorded, t.Name)
+	if p.cfg.Mode == ModeRecordMissing {
+		p.indexRecorded(t)
+	}
 	p.mu.Unlock()
 	callFrom(ctx).setTape(t.Name)
 	if err := p.cfg.Store.Save(ctx, t); err != nil {
 		return fmt.Errorf("save tape %s: %w", t.Name, err)
 	}
 	return nil
+}
+
+// indexRecorded makes a tape recorded in record-missing mode replayable for
+// the rest of the run. It counts as served once, so a repeat replays it
+// rather than reaching the upstream again. Callers hold p.mu.
+func (p *Proxy) indexRecorded(t domain.Tape) {
+	key := p.matcher.Canonical(t.Request)
+	if len(p.index[key]) == 0 {
+		i := sort.SearchStrings(p.canonical, key)
+		p.canonical = append(p.canonical[:i], append([]string{key}, p.canonical[i:]...)...)
+	}
+	p.index[key] = append(p.index[key], t)
+	p.hits[key]++
 }
 
 var hopHeaders = []string{
