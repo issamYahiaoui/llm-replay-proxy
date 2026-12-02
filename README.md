@@ -34,6 +34,8 @@ To use it on your own traffic, build the binary (`make build`, or download it fr
 tape serve --mode record --upstream https://api.openai.com
 # in tests, with no key and no network
 tape serve --mode replay
+# after adding a test: replay what is taped, record only the new calls
+tape serve --mode record-missing --upstream https://api.openai.com
 ```
 
 Point the SDK at Tape: `base_url="http://127.0.0.1:8787/v1"` for OpenAI-compatible APIs,
@@ -60,10 +62,10 @@ In GitHub Actions:
 <!-- STATS:START -->
 | What | Number | How it was measured |
 |---|---|---|
-| Go source | 2,809 lines in 25 files | `scc`, code lines in `cmd/ internal/ tools/`, tests excluded |
-| Go tests | 1,263 lines | `scc`, code lines in `*_test.go` |
+| Go source | 2,841 lines in 25 files | `scc`, code lines in `cmd/ internal/ tools/`, tests excluded |
+| Go tests | 1,395 lines | `scc`, code lines in `*_test.go` |
 | Examples | Python 14, TypeScript 19, Go 61 lines | `scc`, code lines in `examples/` |
-| Tests | 40 tests, 89.3% statement coverage, 3.9 s wall time | `go test -tags otel -coverpkg=./internal/... ./...` |
+| Tests | 43 tests, 89.5% statement coverage, 4.5 s wall time | `go test -tags otel -coverpkg=./internal/... ./...` |
 | Direct runtime dependencies | 0 in the default binary, 7 with `-tags otel` | modules imported by `./cmd/tape` and its packages (`go list -deps`) |
 | Binary size | 7.2 MB | `tape`, linux/amd64, go1.26.11, `-trimpath -ldflags "-s -w"` |
 | Overhead per request (passthrough) | p50 165 µs, p95 430 µs | `make bench`, 200 runs after 20 warm-up |
@@ -83,7 +85,7 @@ CI fails if the table is out of date.
 ```mermaid
 flowchart LR
   T[your test<br/>any language, any SDK] -- base URL --> P[tape serve]
-  P -- record / passthrough --> U[provider API]
+  P -- record / record-missing /<br/>passthrough --> U[provider API]
   U -- SSE chunks --> P
   P -- record --> F[(tapes/*.json<br/>bytes + delay per chunk,<br/>secrets scrubbed)]
   F -- replay --> P
@@ -96,6 +98,11 @@ flowchart LR
   headers, and each chunk with its exact bytes and the delay since the previous one.
 - **replay** matches the request against the tapes and writes the recorded chunks back with the
   same boundaries. Timing is `instant` (default), `original`, or `scaled:<factor>`.
+- **record-missing** replays every request that has a tape and forwards and records only the
+  ones that do not. Adding a test to a recorded suite makes one upstream call and writes one new
+  tape; existing tapes are never rewritten. A new tape replays for repeats in the same run, and a
+  request that already has a tape is never sent upstream, even when called more times than were
+  recorded.
 - **passthrough** forwards without recording.
 
 A tape, abridged ([full example](examples/tapes/)):
@@ -139,8 +146,8 @@ The same report is printed when the proxy stops, and `--report-file` writes it a
 
 | Flag | Env | Default |
 |---|---|---|
-| `--mode` | `TAPE_MODE` | `replay` |
-| `--upstream` | `TAPE_UPSTREAM` | required for record and passthrough |
+| `--mode` | `TAPE_MODE` | `replay` (others: `record`, `record-missing`, `passthrough`) |
+| `--upstream` | `TAPE_UPSTREAM` | required in every mode except replay |
 | `--tapes` | `TAPE_TAPES` | `tapes` |
 | `--listen` | `TAPE_LISTEN` | `127.0.0.1:8787` |
 | `--timing` | `TAPE_TIMING` | `instant` |

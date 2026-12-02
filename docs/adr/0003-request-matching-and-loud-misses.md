@@ -28,3 +28,7 @@ per-run ids.
 - Changing a prompt means re-recording. That is intended.
 - Nearest-tape search is a longest-common-subsequence over lines, quadratic in body size. It runs
   only on a miss.
+- Amendment: `record-missing` mode uses the same key: a hit replays, a miss is
+  forwarded and recorded instead of failing. A request that already has a tape is never sent
+  upstream, so the sequence rule above still applies. New tape names skip any name already on
+  disk, so a tape named under another `--ignore` setting is never overwritten.
