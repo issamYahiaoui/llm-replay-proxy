@@ -256,7 +256,85 @@ func TestParseMode(t *testing.T) {
 	if m, err := application.ParseMode(" Record "); err != nil || m != application.ModeRecord {
 		t.Fatalf("got %v %v", m, err)
 	}
+	if m, err := application.ParseMode("record-missing"); err != nil || m != application.ModeRecordMissing {
+		t.Fatalf("got %v %v", m, err)
+	}
 	if _, err := application.ParseMode("rewind"); err == nil {
 		t.Fatal("want error")
+	}
+}
+
+func TestRecordMissingReplaysHitsAndRecordsOnlyMisses(t *testing.T) {
+	store := newMemStore()
+	up := &fakeUpstream{body: func(call int) string { return `{"n":` + string(rune('0'+call)) + `}` }}
+	rec := application.New(application.Config{Mode: application.ModeRecord, Upstream: up, Store: store})
+	taped := domain.Request{Method: "POST", Path: "/v1/x", Body: []byte(`{"a":1}`)}
+	unusedReq := domain.Request{Method: "POST", Path: "/v1/x", Body: []byte(`{"a":9}`)}
+	for _, r := range []domain.Request{taped, unusedReq} {
+		if err := rec.Handle(context.Background(), r, &captureSink{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	up.calls = 0
+	p := application.New(application.Config{Mode: application.ModeRecordMissing, Upstream: up, Store: store})
+	if _, err := p.Load(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	untaped := domain.Request{Method: "POST", Path: "/v1/x", Body: []byte(`{"a":2}`)}
+	var got []string
+	for _, r := range []domain.Request{taped, untaped, untaped} {
+		s := &captureSink{}
+		if err := p.Handle(context.Background(), r, s); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, string(bytes.Join(s.writes, nil)))
+	}
+	want := []string{`{"n":1}`, `{"n":1}`, `{"n":1}`}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("call %d: got %s want %s", i, got[i], want[i])
+		}
+	}
+	if up.calls != 1 {
+		t.Errorf("upstream calls: %d, want 1", up.calls)
+	}
+	if tapes, _ := store.List(context.Background()); len(tapes) != 3 {
+		t.Errorf("tapes: %d, want 3", len(tapes))
+	}
+	r := p.Report()
+	if r.Mode != "record-missing" || len(r.Recorded) != 1 || len(r.Unused) != 1 || !r.OK() {
+		t.Errorf("report: %+v", r)
+	}
+	if r.Used[r.Recorded[0]] != 1 {
+		t.Errorf("the repeat should replay the new tape: used %v", r.Used)
+	}
+}
+
+func TestRecordMissingNeverOverwritesALoadedTape(t *testing.T) {
+	store := newMemStore()
+	m := domain.NewMatcher(nil)
+	req := domain.Request{Method: "POST", Path: "/v1/x", Body: []byte(`{"a":1}`)}
+	// A tape named under an older --ignore setting can carry the name a new
+	// recording of req would get, while holding a different request.
+	old := domain.Tape{Name: m.TapeName(req, 1), Sequence: 1,
+		Request:  domain.Request{Method: "POST", Path: "/v1/x", Body: []byte(`{"a":1,"user":"u"}`)},
+		Response: domain.Response{Status: 200, Body: []byte(`{"old":true}`)}}
+	_ = store.Save(context.Background(), old)
+
+	p := application.New(application.Config{Mode: application.ModeRecordMissing, Store: store,
+		Upstream: &fakeUpstream{body: func(int) string { return `{"new":true}` }}})
+	if _, err := p.Load(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Handle(context.Background(), req, &captureSink{}); err != nil {
+		t.Fatal(err)
+	}
+	if r := p.Report(); len(r.Recorded) != 1 || r.Recorded[0] != m.TapeName(req, 2) {
+		t.Errorf("recorded %v, want %s", r.Recorded, m.TapeName(req, 2))
+	}
+	tapes, _ := store.List(context.Background())
+	if len(tapes) != 2 || string(store.tapes[old.Name].Response.Body) != `{"old":true}` {
+		t.Errorf("loaded tape overwritten: %d tapes", len(tapes))
 	}
 }
