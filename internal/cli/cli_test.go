@@ -46,6 +46,7 @@ func TestParseServeDefaultsAndEnv(t *testing.T) {
 func TestParseServeRejectsBadConfig(t *testing.T) {
 	cases := [][]string{
 		{"--mode", "record"},
+		{"--mode", "record-missing"},
 		{"--mode", "rewind"},
 		{"--timing", "fast"},
 		{"--tapes", " "},

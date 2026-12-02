@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -34,7 +35,7 @@ func startProxy(t *testing.T, mode application.Mode, dir, upstreamURL string, ti
 		cfg.Upstream = up
 	}
 	p := application.New(cfg)
-	if mode == application.ModeReplay {
+	if mode.UsesTapes() {
 		if _, err := p.Load(t.Context()); err != nil {
 			t.Fatal(err)
 		}
@@ -195,4 +196,72 @@ func TestHealthAndUpstreamFailure(t *testing.T) {
 	if bad.StatusCode != http.StatusBadGateway {
 		t.Fatalf("unreachable upstream: status %d", bad.StatusCode)
 	}
+}
+
+// TestRecordMissingCallsUpstreamOnlyForTheUntapedRequest is the backlog
+// acceptance check for record-missing: one taped and one untaped request make
+// exactly one upstream call and write exactly one new tape.
+func TestRecordMissingCallsUpstreamOnlyForTheUntapedRequest(t *testing.T) {
+	var calls atomic.Int32
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		fakellm.Server{Words: 4}.ServeHTTP(w, r)
+	}))
+	defer fake.Close()
+	dir := t.TempDir()
+
+	taped := `{"model":"gpt-test","stream":true,"messages":[{"role":"user","content":"taped"}]}`
+	untaped := `{"model":"gpt-test","stream":true,"messages":[{"role":"user","content":"untaped"}]}`
+	recorder := startProxy(t, application.ModeRecord, dir, fake.URL, nil)
+	wantTaped := readChunks(t, post(t, recorder.URL, "/v1/chat/completions", taped))
+	before := tapeFiles(t, dir)
+	calls.Store(0)
+
+	proxy := startProxy(t, application.ModeRecordMissing, dir, fake.URL, nil)
+	gotTaped := readChunks(t, post(t, proxy.URL, "/v1/chat/completions", taped))
+	// Chunk boundaries are covered above; here the bytes and the call count matter.
+	if strings.Join(gotTaped, "") != strings.Join(wantTaped, "") {
+		t.Errorf("taped request: got %q want %q", gotTaped, wantTaped)
+	}
+	first := readChunks(t, post(t, proxy.URL, "/v1/chat/completions", untaped))
+	again := readChunks(t, post(t, proxy.URL, "/v1/chat/completions", untaped))
+	if strings.Join(again, "") != strings.Join(first, "") {
+		t.Errorf("repeat of the recorded miss: got %q want %q", again, first)
+	}
+
+	if n := calls.Load(); n != 1 {
+		t.Errorf("upstream calls: %d, want 1", n)
+	}
+	after := tapeFiles(t, dir)
+	if len(after) != len(before)+1 {
+		t.Fatalf("tapes before %v, after %v: want exactly one new tape", before, after)
+	}
+	for name, data := range before {
+		if after[name] != data {
+			t.Errorf("existing tape %s was rewritten", name)
+		}
+	}
+	for name, data := range after {
+		if _, old := before[name]; !old && strings.Contains(data, seededKey) {
+			t.Errorf("new tape %s holds the seeded key", name)
+		}
+	}
+}
+
+// tapeFiles maps each tape file in dir to its contents.
+func tapeFiles(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	for _, e := range entries {
+		data, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		out[e.Name()] = string(data)
+	}
+	return out
 }

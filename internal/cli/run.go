@@ -121,7 +121,7 @@ func buildProxy(ctx context.Context, cfg Config, tel application.Telemetry, log 
 		SecretHeaders: cfg.SecretHeaders,
 		Timing:        cfg.Timing,
 	}
-	if cfg.Mode != application.ModeReplay {
+	if cfg.Mode.UsesUpstream() {
 		up, err := upstream.New(cfg.Upstream)
 		if err != nil {
 			return nil, err
@@ -129,7 +129,7 @@ func buildProxy(ctx context.Context, cfg Config, tel application.Telemetry, log 
 		pc.Upstream = up
 	}
 	proxy := application.New(pc)
-	if cfg.Mode == application.ModeReplay {
+	if cfg.Mode.UsesTapes() {
 		n, err := proxy.Load(ctx)
 		if err != nil {
 			return nil, err

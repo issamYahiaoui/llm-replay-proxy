@@ -39,7 +39,7 @@ func env(getenv func(string) string, name, def string) string {
 func ParseServe(args []string, getenv func(string) string, stderr io.Writer) (Config, error) {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	mode := fs.String("mode", env(getenv, "MODE", "replay"), "passthrough, record or replay (TAPE_MODE)")
+	mode := fs.String("mode", env(getenv, "MODE", "replay"), "replay, record, record-missing or passthrough (TAPE_MODE)")
 	listen := fs.String("listen", env(getenv, "LISTEN", "127.0.0.1:8787"), "address to listen on (TAPE_LISTEN)")
 	upstream := fs.String("upstream", env(getenv, "UPSTREAM", ""), "upstream base URL, e.g. https://api.openai.com (TAPE_UPSTREAM)")
 	dir := fs.String("tapes", env(getenv, "TAPES", "tapes"), "tape directory (TAPE_TAPES)")
@@ -66,7 +66,7 @@ func validate(mode, listen, upstream, dir, timing, ignore, secrets, report, logF
 	if err != nil {
 		return Config{}, err
 	}
-	if m != application.ModeReplay && upstream == "" {
+	if m.UsesUpstream() && upstream == "" {
 		return Config{}, fmt.Errorf("mode %s needs --upstream (or TAPE_UPSTREAM)", m)
 	}
 	if strings.TrimSpace(dir) == "" {

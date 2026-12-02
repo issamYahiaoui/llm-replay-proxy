@@ -11,10 +11,10 @@ inputs:
     description: "Port to listen on (127.0.0.1)."
     default: "8787"
   mode:
-    description: "replay (default), record or passthrough."
+    description: "replay (default), record, record-missing or passthrough."
     default: "replay"
   upstream:
-    description: "Upstream base URL; only used in record and passthrough modes."
+    description: "Upstream base URL; used in every mode except replay."
     default: ""
   timing:
     description: "Replay timing: instant, original or scaled:<factor>."

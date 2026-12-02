@@ -49,7 +49,8 @@
   <h2>Quickstart</h2>
 <pre><code>go install github.com/issamYahiaoui/llm-replay-proxy/cmd/tape@latest
 tape serve --mode record --upstream https://api.openai.com   # once, with a real key
-tape serve --mode replay                                     # in tests, no key</code></pre>
+tape serve --mode replay                                     # in tests, no key
+tape serve --mode record-missing --upstream https://api.openai.com  # add one test, record only its calls</code></pre>
   <p>Point your SDK's base URL at <code>http://127.0.0.1:8787/v1</code> (OpenAI) or <code>http://127.0.0.1:8787</code> (Anthropic).</p>
 
   <h2>By the numbers</h2>
