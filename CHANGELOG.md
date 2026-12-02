@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.2.0](https://github.com/issamYahiaoui/llm-replay-proxy/compare/v0.1.0...v0.2.0) (2026-12-02)
+
+### Features
+
+* obs compose profile with grafana/otel-lgtm and the Tape dashboard ([1a2a376](https://github.com/issamYahiaoui/llm-replay-proxy/commit/1a2a376f0d00183a900d76bd7df8d73288ebecbe))
+* OpenTelemetry export behind the otel build tag ([50a5d74](https://github.com/issamYahiaoui/llm-replay-proxy/commit/50a5d742f578a7904a5794ed24d57c8664ca72df))
+* telemetry port with GenAI call description and first-output-chunk detection ([cd72874](https://github.com/issamYahiaoui/llm-replay-proxy/commit/cd72874f0a858cd5890a658643fcf0f5bca7a7af))
+
+### Bug Fixes
+
+* **deploy:** wait up to 3 minutes for a new workers.dev route in the smoke test ([4fa1ceb](https://github.com/issamYahiaoui/llm-replay-proxy/commit/4fa1ceb51bd3897b6ee308d2712567a0d3e0b529))
+
+### Performance Improvements
+
+* benchmark and stats regenerated on Go 1.26 with the telemetry hook ([e503c95](https://github.com/issamYahiaoui/llm-replay-proxy/commit/e503c95bee852d3ee315f278655400decb6ee38a))
+
 ## [0.1.0](https://github.com/issamYahiaoui/llm-replay-proxy/compare/v0.0.0...v0.1.0) (2026-12-01)
 
 ### Features
