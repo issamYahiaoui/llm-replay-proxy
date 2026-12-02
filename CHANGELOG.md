@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.3.0](https://github.com/issamYahiaoui/llm-replay-proxy/compare/v0.2.0...v0.3.0) (2026-12-02)
+
+### Features
+
+* record-missing mode replays taped requests and records only misses ([460de7d](https://github.com/issamYahiaoui/llm-replay-proxy/commit/460de7ddc2ac04a2b5644624c839ee7353d09af3))
+
+### Performance Improvements
+
+* benchmark and stats regenerated with record-missing ([84696ac](https://github.com/issamYahiaoui/llm-replay-proxy/commit/84696acb716435af7b3aadae36fd6f95a986545a))
+
 ## [0.2.0](https://github.com/issamYahiaoui/llm-replay-proxy/compare/v0.1.0...v0.2.0) (2026-12-02)
 
 ### Features
