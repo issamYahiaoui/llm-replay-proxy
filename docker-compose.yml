@@ -1,5 +1,6 @@
 # docker compose up            -> tape replaying the example tapes on :8787
 # docker compose --profile record up -> tape recording from the fake LLM into ./tapes
+# docker compose --profile obs up    -> tape with OpenTelemetry on :8789, Grafana on :3000
 services:
   tape:
     build: .
@@ -28,3 +29,34 @@ services:
       - "8788:8787"
     depends_on: [fakellm]
     profiles: ["record"]
+
+  # Observability (STANDARDS 4.7). Off unless this profile is up.
+  tape-obs:
+    build:
+      context: .
+      args:
+        TAGS: otel
+    image: llm-replay-proxy:otel
+    command: ["serve", "--mode", "replay", "--timing", "original", "--log", "json"]
+    environment:
+      TAPE_TAPES: /tapes
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
+      OTEL_METRIC_EXPORT_INTERVAL: "5000"
+    volumes:
+      - ./examples/tapes:/tapes:ro
+    ports:
+      - "8789:8787"
+    depends_on: [lgtm]
+    profiles: ["obs"]
+
+  lgtm:
+    image: grafana/otel-lgtm:0.41.2
+    environment:
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /otel-lgtm/grafana/conf/provisioning/dashboards/tape/tape.json
+    volumes:
+      - ./ops/grafana/provisioning.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/tape.yaml:ro
+      - ./ops/grafana/tape.json:/otel-lgtm/grafana/conf/provisioning/dashboards/tape/tape.json:ro
+    ports:
+      - "3000:3000"
+      - "4318:4318"
+    profiles: ["obs"]

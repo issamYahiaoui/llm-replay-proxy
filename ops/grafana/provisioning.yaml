@@ -1,0 +1,9 @@
+# Loads the Tape dashboard into the grafana/otel-lgtm image (docker compose --profile obs up).
+apiVersion: 1
+
+providers:
+  - name: "Tape"
+    type: file
+    options:
+      path: /otel-lgtm/grafana/conf/provisioning/dashboards/tape
+      foldersFromFilesStructure: false
