@@ -3,7 +3,7 @@ LDFLAGS := -s -w -X github.com/issamYahiaoui/llm-replay-proxy/internal/cli.Versi
 SCC ?= $(shell go env GOPATH)/bin/scc
 export SCC
 
-.PHONY: dev build test lint typecheck examples record-examples tools bench stats stats-check dist demo site docker
+.PHONY: dev build build-otel obs-check test lint typecheck examples record-examples tools bench stats stats-check dist demo site docker
 
 ## dev: run the proxy replaying the example tapes on :8787
 dev:
@@ -13,16 +13,29 @@ build:
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/tape ./cmd/tape
 	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o bin/fakellm ./cmd/fakellm
 
+## build-otel: bin/tape-otel with the OpenTelemetry exporter (ADR 0006)
+build-otel:
+	CGO_ENABLED=0 go build -trimpath -tags otel -ldflags "$(LDFLAGS)" -o bin/tape-otel ./cmd/tape
+
 test:
 	go test -race -count=1 ./...
+	go test -race -count=1 -tags otel ./...
 
 lint:
 	@test -z "$$(gofmt -l .)" || (gofmt -l . && exit 1)
 	golangci-lint run ./...
+	golangci-lint run --build-tags otel ./...
 
+## typecheck: vet both builds; the default binary must link no third-party module
 typecheck:
 	go vet ./...
+	go vet -tags otel ./...
 	cd examples/go && go vet ./...
+	./scripts/check-no-deps.sh
+
+## obs-check: after `docker compose --profile obs up -d`, check dashboard, traces and metrics
+obs-check:
+	./scripts/obs-check.sh
 
 ## examples: run the Python, TypeScript and Go examples against examples/tapes
 examples:

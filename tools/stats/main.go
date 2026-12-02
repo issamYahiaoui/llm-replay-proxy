@@ -7,7 +7,6 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"flag"
@@ -16,7 +15,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -39,6 +37,7 @@ type Stats struct {
 	Coverage      float64        `json:"coverage_percent"`
 	TestSeconds   float64        `json:"test_wall_seconds"`
 	DirectDeps    int            `json:"direct_runtime_dependencies"`
+	OtelDeps      int            `json:"direct_runtime_dependencies_otel_build"`
 	BinaryBytes   int64          `json:"binary_bytes"`
 	BinaryTarget  string         `json:"binary_target"`
 }
@@ -89,7 +88,7 @@ func measure() (Stats, error) {
 	if err = sizes(&s); err != nil {
 		return s, err
 	}
-	if s.DirectDeps, err = directDeps(); err != nil {
+	if err = deps(&s); err != nil {
 		return s, err
 	}
 	if err = testStats(&s); err != nil {
@@ -111,7 +110,7 @@ func runCheck() error {
 	if err := sizes(&fresh); err != nil {
 		return err
 	}
-	if fresh.DirectDeps, err = directDeps(); err != nil {
+	if err := deps(&fresh); err != nil {
 		return err
 	}
 	if fresh.Tests, err = countTests(); err != nil {
@@ -124,8 +123,8 @@ func runCheck() error {
 	if fresh.Tests != committed.Tests {
 		return fmt.Errorf("test count changed: now %d, table says %d", fresh.Tests, committed.Tests)
 	}
-	if fresh.DirectDeps != committed.DirectDeps {
-		return fmt.Errorf("dependency count changed: now %d", fresh.DirectDeps)
+	if fresh.DirectDeps != committed.DirectDeps || fresh.OtelDeps != committed.OtelDeps {
+		return fmt.Errorf("dependency count changed: now %d (otel build %d)", fresh.DirectDeps, fresh.OtelDeps)
 	}
 	for name, want := range blocks(committed, loadBench()) {
 		current, err := readmeSection(name)
@@ -186,27 +185,41 @@ func sizes(s *Stats) error {
 	return nil
 }
 
-var requireLine = regexp.MustCompile(`^\s*(require\s+)?([a-zA-Z0-9.\-/]+\.[a-z]+/\S+)\s+v\S+(\s*//\s*indirect)?`)
+func deps(s *Stats) error {
+	var err error
+	if s.DirectDeps, err = directDeps(""); err != nil {
+		return err
+	}
+	s.OtelDeps, err = directDeps("otel")
+	return err
+}
 
-func directDeps() (int, error) {
-	f, err := os.Open("go.mod")
+// directDeps counts the modules whose packages the tape binary's own
+// packages import directly, for a set of build tags.
+func directDeps(tags string) (int, error) {
+	out, err := exec.Command("go", "list", "-tags", tags, "-deps",
+		"-f", `{{if .Module}}{{if .Module.Main}}{{range .Imports}}{{.}} {{end}}{{end}}{{end}}`, "./cmd/tape").Output()
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("go list imports: %w", err)
 	}
-	defer func() { _ = f.Close() }()
-	n := 0
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		m := requireLine.FindStringSubmatch(sc.Text())
-		if m != nil && m[3] == "" && !strings.HasPrefix(strings.TrimSpace(sc.Text()), "module") {
-			n++
-		}
+	imports := strings.Fields(string(out))
+	if len(imports) == 0 {
+		return 0, nil
 	}
-	return n, sc.Err()
+	args := append([]string{"list", "-tags", tags, "-f", `{{with .Module}}{{if not .Main}}{{.Path}}{{end}}{{end}}`}, imports...)
+	out, err = exec.Command("go", args...).Output()
+	if err != nil {
+		return 0, fmt.Errorf("go list modules: %w", err)
+	}
+	modules := map[string]bool{}
+	for _, m := range strings.Fields(string(out)) {
+		modules[m] = true
+	}
+	return len(modules), nil
 }
 
 func countTests() (int, error) {
-	out, err := exec.Command("go", "test", "-list", ".", "./...").Output()
+	out, err := exec.Command("go", "test", "-tags", "otel", "-list", ".", "./...").Output()
 	if err != nil {
 		return 0, fmt.Errorf("go test -list: %w", err)
 	}
@@ -222,7 +235,7 @@ func countTests() (int, error) {
 func testStats(s *Stats) error {
 	profile := filepath.Join(os.TempDir(), "tape-coverage.out")
 	start := time.Now()
-	cmd := exec.Command("go", "test", "-count=1", "-coverpkg=./internal/...", "-coverprofile="+profile, "./...")
+	cmd := exec.Command("go", "test", "-tags", "otel", "-count=1", "-coverpkg=./internal/...", "-coverprofile="+profile, "./...")
 	cmd.Stderr = os.Stderr
 	if out, err := cmd.Output(); err != nil {
 		return fmt.Errorf("go test: %w\n%s", err, out)
@@ -277,8 +290,8 @@ func table(s Stats, b *benchResults) string {
 	fmt.Fprintf(&t, "| Go source | %s lines in %d files | `scc`, code lines in `cmd/ internal/ tools/`, tests excluded |\n", thousands(s.GoSourceLines), s.GoSourceFiles)
 	fmt.Fprintf(&t, "| Go tests | %s lines | `scc`, code lines in `*_test.go` |\n", thousands(s.GoTestLines))
 	fmt.Fprintf(&t, "| Examples | %s | `scc`, code lines in `examples/` |\n", exampleList(s.ExampleLines))
-	fmt.Fprintf(&t, "| Tests | %d tests, %.1f%% statement coverage, %.1f s wall time | `go test -coverpkg=./internal/... ./...` |\n", s.Tests, s.Coverage, s.TestSeconds)
-	fmt.Fprintf(&t, "| Direct runtime dependencies | %d | `require` lines in `go.mod` not marked indirect |\n", s.DirectDeps)
+	fmt.Fprintf(&t, "| Tests | %d tests, %.1f%% statement coverage, %.1f s wall time | `go test -tags otel -coverpkg=./internal/... ./...` |\n", s.Tests, s.Coverage, s.TestSeconds)
+	fmt.Fprintf(&t, "| Direct runtime dependencies | %d in the default binary, %d with `-tags otel` | modules imported by `./cmd/tape` and its packages (`go list -deps`) |\n", s.DirectDeps, s.OtelDeps)
 	fmt.Fprintf(&t, "| Binary size | %.1f MB | `tape`, %s, `-trimpath -ldflags \"-s -w\"` |\n", float64(s.BinaryBytes)/1e6, s.BinaryTarget)
 	if b == nil {
 		t.WriteString("\nPerformance rows appear after `make bench`.\n")

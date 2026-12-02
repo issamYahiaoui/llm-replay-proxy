@@ -34,6 +34,11 @@ jobs:
       - uses: golangci/golangci-lint-action@v9.3.0
         with:
           version: v2.15.0
+      - name: Lint the otel build
+        uses: golangci/golangci-lint-action@v9.3.0
+        with:
+          version: v2.15.0
+          args: --build-tags otel
 
   typecheck:
     runs-on: ubuntu-latest
@@ -44,6 +49,7 @@ jobs:
           go-version-file: go.mod
       - run: make typecheck
       - run: go build ./...
+      - run: go build -tags otel ./...
 
   test:
     runs-on: ubuntu-latest
@@ -54,6 +60,8 @@ jobs:
           go-version-file: go.mod
       - run: go test -race -count=1 -coverpkg=./internal/... -coverprofile=coverage.out ./...
       - run: go tool cover -func=coverage.out | tail -1
+      - name: Tests of the otel build, incl. the OTLP integration test
+        run: go test -race -count=1 -tags otel ./...
 
   examples:
     name: Examples (Python, TypeScript, Go) via the GitHub Action
@@ -103,6 +111,16 @@ jobs:
           for _ in $(seq 50); do curl -fs http://127.0.0.1:8787/__tape/health && break; sleep 0.2; done
           curl -fsS http://127.0.0.1:8787/v1/chat/completions -d '{"model":"example-model","stream":true,"messages":[{"role":"user","content":"What does Tape do?"}]}' | grep -q '\[DONE\]'
           docker images llm-replay-proxy:ci --format 'image size: {{.Size}}'
+
+  obs:
+    name: Observability stack (compose obs profile)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: docker compose --profile obs up -d --build tape-obs lgtm
+      - run: ./scripts/obs-check.sh
+      - if: failure()
+        run: docker compose --profile obs logs --tail 100
 
   numbers:
     name: By the numbers
