@@ -11,7 +11,7 @@ New ideas go at the bottom. Do not reorder items Issam has reordered.
   Acceptance: an integration test against an in-process OTLP receiver sees one span per request
   with `gen_ai.request.model`; prompts are absent by default; the dashboard JSON loads in the
   compose stack.
-- [ ] **`record-missing` mode.** Reason: re-recording a whole suite to add one test spends keys
+- [x] **`record-missing` mode.** Reason: re-recording a whole suite to add one test spends keys
   and churns every tape. Replay what matches, forward and record only misses.
   Acceptance: a test with one taped and one untaped request makes exactly one upstream call and
   writes exactly one new tape.
