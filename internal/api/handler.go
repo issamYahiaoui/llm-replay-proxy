@@ -70,23 +70,25 @@ func (h *Handler) serveProxy(w http.ResponseWriter, r *http.Request) {
 		Body:    body,
 	}
 	sink := &responseSink{w: w}
-	err = h.proxy.Handle(r.Context(), req, sink)
+	ctx, call := h.proxy.Begin(r.Context(), req)
+	err = h.proxy.Handle(ctx, req, sink)
+	call.End(err)
 	var noTape *application.NoTapeError
 	var upErr *application.UpstreamError
 	switch {
 	case err == nil:
-		log.Info("proxied", "status", sink.status)
+		log.InfoContext(ctx, "proxied", "status", sink.status)
 	case errors.As(err, &noTape):
-		log.Error("no tape", "nearest", noTape.Miss.Nearest, "diff", noTape.Miss.Diff)
+		log.ErrorContext(ctx, "no tape", "nearest", noTape.Miss.Nearest, "diff", noTape.Miss.Diff)
 		// 404 rather than 5xx so provider SDKs fail at once instead of retrying.
 		writeError(w, http.StatusNotFound, "tape_no_match", err.Error())
 	case sink.started:
-		log.Error("stream aborted", "error", err)
+		log.ErrorContext(ctx, "stream aborted", "error", err)
 	case errors.As(err, &upErr):
-		log.Error("upstream failed", "error", err)
+		log.ErrorContext(ctx, "upstream failed", "error", err)
 		writeError(w, http.StatusBadGateway, "tape_upstream_error", err.Error())
 	default:
-		log.Error("proxy failed", "error", err)
+		log.ErrorContext(ctx, "proxy failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "tape_error", err.Error())
 	}
 }

@@ -63,6 +63,8 @@ type Config struct {
 	Timing        domain.Timing
 	Clock         Clock
 	Sleeper       Sleeper
+	// Telemetry is optional; nil turns tracing and metrics off.
+	Telemetry Telemetry
 }
 
 // Proxy runs one of the three modes over a tape store.
@@ -129,8 +131,12 @@ func (p *Proxy) Load(ctx context.Context) (int, error) {
 	return len(tapes), nil
 }
 
-// Handle serves one request according to the mode.
+// Handle serves one request according to the mode. If ctx comes from Begin,
+// the call is observed for telemetry.
 func (p *Proxy) Handle(ctx context.Context, req domain.Request, sink ResponseSink) error {
+	if c := callFrom(ctx); c != nil {
+		sink = observedSink{ResponseSink: sink, call: c}
+	}
 	switch p.cfg.Mode {
 	case ModeReplay:
 		return p.replay(ctx, req, sink)
@@ -172,6 +178,7 @@ func (p *Proxy) replay(ctx context.Context, req domain.Request, sink ResponseSin
 	if !ok {
 		return p.miss(req, key)
 	}
+	callFrom(ctx).setTape(tape.Name)
 	if err := p.cfg.Sleeper.Sleep(ctx, p.cfg.Timing.Wait(tape.Response.Latency)); err != nil {
 		return err
 	}
@@ -285,6 +292,7 @@ func (p *Proxy) save(ctx context.Context, t domain.Tape) error {
 	t.Name = p.matcher.TapeName(t.Request, t.Sequence)
 	p.recorded = append(p.recorded, t.Name)
 	p.mu.Unlock()
+	callFrom(ctx).setTape(t.Name)
 	if err := p.cfg.Store.Save(ctx, t); err != nil {
 		return fmt.Errorf("save tape %s: %w", t.Name, err)
 	}
