@@ -1,16 +1,17 @@
 {
-  "go_source_lines": 2179,
-  "go_source_files": 18,
-  "go_test_lines": 846,
+  "go_source_lines": 2809,
+  "go_source_files": 25,
+  "go_test_lines": 1263,
   "example_lines": {
     "Go": 61,
     "Python": 14,
     "TypeScript": 19
   },
-  "tests": 29,
-  "coverage_percent": 89.6,
-  "test_wall_seconds": 1.5,
+  "tests": 40,
+  "coverage_percent": 89.3,
+  "test_wall_seconds": 3.9,
   "direct_runtime_dependencies": 0,
-  "binary_bytes": 6820024,
-  "binary_target": "linux/amd64, go1.24.7"
+  "direct_runtime_dependencies_otel_build": 7,
+  "binary_bytes": 7184546,
+  "binary_target": "linux/amd64, go1.26.11"
 }

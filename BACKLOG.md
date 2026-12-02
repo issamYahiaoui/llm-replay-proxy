@@ -3,7 +3,7 @@
 Ranked. One item per session, top first, delivered with tests and docs, then ticked.
 New ideas go at the bottom. Do not reorder items Issam has reordered.
 
-- [ ] **OpenTelemetry export and a Grafana dashboard.** Reason: closes the STANDARDS 4.7 gap
+- [x] **OpenTelemetry export and a Grafana dashboard.** Reason: closes the STANDARDS 4.7 gap
   (ADR 0005). Spans `chat {model}` per proxied LLM call with GenAI semantic conventions pinned
   to v0.1.0, latency and time-to-first-chunk metrics, `docker compose --profile obs up` with
   `grafana/otel-lgtm`, dashboard in `ops/grafana/`. Off unless an OTLP endpoint is set; the
@@ -52,3 +52,11 @@ New ideas go at the bottom. Do not reorder items Issam has reordered.
   `docker run ghcr.io/...` is the shortest quickstart for non-Go users.
   Acceptance: the release workflow builds a multi-arch image and pushes only when a
   `PUBLISH_IMAGE` variable is true; the smoke test runs the built image.
+- [ ] **Move to Go 1.27 once golangci-lint ships a Go 1.27 build.** Reason: STANDARDS 4.5 asks
+  for the current stable Go (1.27); golangci-lint v2.15 is built with Go 1.26 and cannot load a
+  module targeting 1.27, so the repo stays on 1.26.
+  Acceptance: `go.mod`, the Dockerfile and CI use Go 1.27 and `make lint typecheck test` passes.
+- [ ] **Release archives and an image with the otel build.** Reason: telemetry needs a source
+  build today (ADR 0006). Attach `tape-otel` archives to each release beside the default ones.
+  Acceptance: a release lists both archive sets; `tape-otel` exports a span to a local collector
+  in the release smoke test.
