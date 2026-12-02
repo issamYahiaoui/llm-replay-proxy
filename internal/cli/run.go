@@ -73,7 +73,14 @@ func serve(args []string, stderr io.Writer) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	proxy, err := buildProxy(ctx, cfg, log)
+	tel, err := startTelemetry(ctx, cfg, Getenv, log)
+	if err != nil {
+		return err
+	}
+	defer flushTelemetry(tel, log)
+	log = slog.New(tel.wrapLog(log.Handler()))
+
+	proxy, err := buildProxy(ctx, cfg, tel.port, log)
 	if err != nil {
 		return err
 	}
@@ -97,8 +104,17 @@ func serve(args []string, stderr io.Writer) error {
 	return finish(proxy.Report(), cfg.ReportFile, stderr)
 }
 
-func buildProxy(ctx context.Context, cfg Config, log *slog.Logger) (*application.Proxy, error) {
+func flushTelemetry(tel telemetry, log *slog.Logger) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := tel.shutdown(ctx); err != nil {
+		log.Warn("telemetry flush failed", "error", err)
+	}
+}
+
+func buildProxy(ctx context.Context, cfg Config, tel application.Telemetry, log *slog.Logger) (*application.Proxy, error) {
 	pc := application.Config{
+		Telemetry:     tel,
 		Mode:          cfg.Mode,
 		Store:         filestore.New(cfg.Dir),
 		IgnoredFields: cfg.IgnoredFields,
