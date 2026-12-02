@@ -8,7 +8,7 @@
 Record real LLM API traffic once, replay it byte for byte in tests, in any language.
 
 [![CI](https://github.com/issamYahiaoui/llm-replay-proxy/actions/workflows/ci.yml/badge.svg)](https://github.com/issamYahiaoui/llm-replay-proxy/actions/workflows/ci.yml)
-![Go 1.24](https://img.shields.io/badge/go-1.24-00ADD8)
+![Go 1.26](https://img.shields.io/badge/go-1.26-00ADD8)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 <p align="center">
