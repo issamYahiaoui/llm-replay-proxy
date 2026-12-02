@@ -149,6 +149,25 @@ The same report is printed when the proxy stops, and `--report-file` writes it a
 | `--report-file` | `TAPE_REPORT_FILE` | none |
 | `--log` | `TAPE_LOG` | `text` (`json` for structured logs) |
 
+**Telemetry.** Built with `-tags otel` (`make build-otel`, or the `obs` compose image), Tape
+exports one OpenTelemetry span per call, named `chat {model}`, and the GenAI client metrics:
+call duration, time to first chunk, and input, output and cached tokens as the provider reported
+them. Attributes follow the GenAI semantic conventions pinned to v0.1.0, plus `tape.mode` and
+`tape.name`. A replay miss is a span with `error.type = tape_no_match`. Export is off unless
+`OTEL_EXPORTER_OTLP_ENDPOINT` is set; prompts and completions are never exported; log lines
+about a call carry its `trace_id`. The default binary has none of this and no dependencies.
+([ADR 0006](docs/adr/0006-opentelemetry-behind-a-build-tag.md))
+
+```sh
+docker compose --profile obs up -d --build   # Tape (otel build) on :8789, Grafana on :3000
+make obs-check                               # sends three calls, checks dashboard, traces, metrics
+```
+
+The [Tape dashboard](ops/grafana/tape.json) shows replays, recordings, misses, latency, time to
+first chunk and token rates, with the latest traces below:
+
+<img src="assets/dashboard.png" alt="Grafana dashboard for Tape: call counts by replayed, recorded and missed, calls per second by mode, p50 and p95 call duration and time to first chunk, tokens per second, and recent traces" width="100%">
+
 ## Design decisions and tradeoffs
 
 - **A proxy, not a library.** One binary serves every language. The cost: the test has to set a
@@ -160,8 +179,12 @@ The same report is printed when the proxy stops, and `--report-file` writes it a
   upstream not to gzip, so a compressed response is not what gets replayed.
 - **Loud misses.** No fallback to the live API and no fuzzy match: a changed prompt fails with a
   diff. ([ADR 0003](docs/adr/0003-request-matching-and-loud-misses.md))
-- **No third-party Go modules.** Zero direct dependencies; logs use `log/slog`. OpenTelemetry
-  export is not in v1. ([ADR 0004](docs/adr/0004-secrets-scrubbed-by-default.md), [ADR 0005](docs/adr/0005-observability-and-delivery.md))
+- **No third-party Go modules by default.** The default binary links only the standard library;
+  logs use `log/slog`. OpenTelemetry lives behind the `otel` build tag, and CI checks that the
+  default binary stays dependency-free. ([ADR 0001](docs/adr/0001-single-go-binary-ports-and-adapters.md), [ADR 0006](docs/adr/0006-opentelemetry-behind-a-build-tag.md))
+- **First chunk is the first output event.** Time to first chunk is measured to the first stream
+  event carrying text, tool-call or reasoning content, as the conventions define it, not to the
+  first TCP read. Replayed spans measure the replay timing, not the provider.
 
 ## Comparison
 
@@ -187,8 +210,9 @@ Use Tape when you want the stream your code saw, byte for byte, in more than one
   under load.
 - **Tests that check compression or exact request bytes.** Tape asks for identity encoding and
   matches on a canonical form of the body.
-- **Telemetry today.** v1 has structured logs and a JSON report, no OpenTelemetry traces or
-  Grafana dashboard. That is the first item in [`BACKLOG.md`](BACKLOG.md).
+- **Telemetry from release binaries.** Release archives are the dependency-free build. For
+  OpenTelemetry, build with `-tags otel` or use the `obs` compose image. Tape knows no prices, so
+  it exports tokens, not cost.
 
 > [!NOTE]
 > Tapes contain your prompts and the model's answers. Secrets are scrubbed; other private data in

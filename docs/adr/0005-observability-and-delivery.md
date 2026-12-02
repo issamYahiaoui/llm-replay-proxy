@@ -1,6 +1,6 @@
 # 0005. Observability scope, releases and the Cloudflare site
 
-Status: accepted
+Status: accepted. The observability part is superseded by [ADR 0006](0006-opentelemetry-behind-a-build-tag.md).
 
 ## Context
 
