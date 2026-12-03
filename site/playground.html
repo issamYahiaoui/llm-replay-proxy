@@ -6,149 +6,114 @@
 <title>Tape playground</title>
 <meta name="description" content="Replay a recorded LLM stream chunk by chunk in your browser, change the request, and see the miss with a diff against the nearest tape.">
 <link rel="icon" href="logo-light.svg" type="image/svg+xml">
-<style>
-  :root {
-    --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --accent: #c2410c; --accent-fg: #ffffff;
-    --code: #f6f8fa; --line: #d1d9e0; --ok: #1a7f37; --bad: #cf222e; --add-bg: #dafbe1; --del-bg: #ffebe9;
-    color-scheme: light;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-      --bg: #0d1117; --fg: #e6edf3; --muted: #9198a1; --accent: #f0883e; --accent-fg: #0d1117;
-      --code: #161b22; --line: #30363d; --ok: #3fb950; --bad: #f85149; --add-bg: #12261e; --del-bg: #2d1214;
-      color-scheme: dark;
-    }
-  }
-  :root[data-theme="dark"] {
-    --bg: #0d1117; --fg: #e6edf3; --muted: #9198a1; --accent: #f0883e; --accent-fg: #0d1117;
-    --code: #161b22; --line: #30363d; --ok: #3fb950; --bad: #f85149; --add-bg: #12261e; --del-bg: #2d1214;
-    color-scheme: dark;
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.55 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
-  main { max-width: 960px; margin: 0 auto; padding: 24px 16px 64px; }
-  header { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-  header img { width: 40px; height: 40px; }
-  header .title { flex: 1; min-width: 200px; }
-  h1 { margin: 0; font-size: 1.6rem; }
-  h2 { font-size: 1.1rem; margin: 1.8rem 0 .5rem; }
-  .muted { color: var(--muted); }
-  a { color: var(--accent); }
-  .note { border-left: 4px solid var(--accent); background: var(--code); padding: 10px 14px; border-radius: 6px; margin: 16px 0; }
-  .presets { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 16px; }
-  button, select, input, textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
-  button { padding: 6px 12px; cursor: pointer; min-height: 40px; }
-  button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-  button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; }
-  button:disabled { opacity: .6; cursor: progress; }
-  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-  label { display: block; font-size: .9rem; font-weight: 600; margin: 10px 0 4px; }
-  input, select, textarea { width: 100%; padding: 8px 10px; min-height: 40px; }
-  textarea { font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; min-height: 180px; resize: vertical; }
-  .row { display: grid; grid-template-columns: 120px 1fr; gap: 12px; }
-  .row3 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .actions { display: flex; gap: 12px; align-items: center; margin-top: 14px; flex-wrap: wrap; }
-  pre { background: var(--code); padding: 10px 12px; border-radius: 6px; overflow-x: auto; margin: 0; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; }
-  #status { font-weight: 600; margin: 0 0 8px; }
-  #status.ok { color: var(--ok); } #status.bad { color: var(--bad); }
-  #error { color: var(--bad); font-weight: 600; white-space: pre-wrap; }
-  ol.chunks { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
-  ol.chunks li { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
-  ol.chunks .meta { display: flex; justify-content: space-between; gap: 8px; font-size: .8rem; padding: 3px 10px; color: var(--muted); border-bottom: 1px solid var(--line); }
-  ol.chunks pre { border-radius: 0; }
-  .answer { font-size: 1.05rem; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 6px; min-height: 2.6em; }
-  .diff .add { background: var(--add-bg); display: block; } .diff .del { background: var(--del-bg); display: block; }
-  details { margin-top: 8px; } summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
-  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  @media (max-width: 600px) { .row, .row3 { grid-template-columns: 1fr; gap: 0; } h1 { font-size: 1.35rem; } }
-</style>
+<link rel="stylesheet" href="ink.css">
+<link rel="stylesheet" href="tape.css">
+<script src="theme.js"></script>
 </head>
 <body>
-<main>
-  <header>
-    <img src="logo-light.svg" alt="" class="logo">
-    <div class="title">
-      <h1>📼 Tape playground</h1>
-      <div class="muted">Replay a recorded LLM stream chunk by chunk, then change the request and watch it miss.</div>
-    </div>
-    <button id="theme" type="button" aria-label="Switch colour theme">Theme: auto</button>
-  </header>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="./">Tape</a>
+    <nav aria-label="Site">
+      <a href="playground" aria-current="page">Playground</a>
+      <a href="https://github.com/issamYahiaoui/llm-replay-proxy" data-keep>GitHub</a>
+      <a href="https://agent-stack.mr-issam-yahiaoui.workers.dev" data-keep>All projects</a>
+    </nav>
+    <button class="theme" id="theme" type="button">Light</button>
+  </div>
+</header>
 
-  <p class="note" id="about">
-    This page runs Tape's own Go code (the replay proxy and its HTTP handler), compiled to WebAssembly, in your browser.
-    The answers are <strong>recorded tapes</strong>: three exchanges captured from Tape's deterministic fake LLM. No provider is called,
-    no key is needed, and nothing you type leaves this tab or is stored.
-    <a href="./">Back to the Tape site</a>.
-  </p>
+<main id="main" class="wrap">
+  <div class="play-head">
+    <p class="eyebrow">Playground</p>
+    <h1>Replay a stream, <span class="fade">then watch it miss.</span></h1>
+    <p class="note" id="about">
+      This page runs Tape's own Go code (the replay proxy and its HTTP handler), compiled to WebAssembly, in your browser.
+      The answers are <strong>recorded tapes</strong>: three exchanges captured from Tape's deterministic fake LLM. No provider is called,
+      no key is needed, and nothing you type leaves this tab or is stored.
+      <a href="./">Back to the Tape site</a>.
+    </p>
+  </div>
 
-  <h2 id="presets-label">Presets</h2>
-  <div class="presets" role="group" aria-labelledby="presets-label" id="presets"></div>
+  <div class="play">
+    <div class="stack">
+      <h2 class="label" id="presets-label">Presets</h2>
+      <div class="chips" role="group" aria-labelledby="presets-label" id="presets"></div>
 
-  <form id="form" aria-describedby="about">
-    <div class="row">
-      <div>
-        <label for="method">Method</label>
-        <select id="method"><option>POST</option><option>GET</option><option>PUT</option><option>DELETE</option></select>
-      </div>
-      <div>
-        <label for="path">Path</label>
-        <input id="path" autocomplete="off" spellcheck="false">
-      </div>
+      <form id="form" class="stack" aria-describedby="about">
+        <div class="grid-2">
+          <div class="field">
+            <label for="method">Method</label>
+            <select class="select" id="method"><option>POST</option><option>GET</option><option>PUT</option><option>DELETE</option></select>
+          </div>
+          <div class="field">
+            <label for="path">Path</label>
+            <input class="input" id="path" autocomplete="off" spellcheck="false">
+          </div>
+        </div>
+        <div class="field">
+          <label for="body">Request body (edit it: a changed prompt has no tape)</label>
+          <textarea class="textarea" id="body" spellcheck="false"></textarea>
+        </div>
+        <div class="grid-even">
+          <div class="field">
+            <label for="timing">Replay timing</label>
+            <select class="select" id="timing">
+              <option value="original">original: recorded delays</option>
+              <option value="scaled:3">scaled:3: three times slower</option>
+              <option value="scaled:0.25">scaled:0.25: four times faster</option>
+              <option value="instant">instant: no delays</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="ignore">Body fields ignored when matching</label>
+            <input class="input" id="ignore" autocomplete="off" spellcheck="false" value="user, metadata">
+          </div>
+        </div>
+        <div class="actions">
+          <button class="btn" id="run" type="submit" disabled>Send to Tape</button>
+          <span class="meta" id="hint">Loading Tape (about 2 MB)…</span>
+        </div>
+      </form>
     </div>
-    <label for="body">Request body (edit it: a changed prompt has no tape)</label>
-    <textarea id="body" spellcheck="false"></textarea>
-    <div class="row3">
-      <div>
-        <label for="timing">Replay timing</label>
-        <select id="timing">
-          <option value="original">original: recorded delays</option>
-          <option value="scaled:3">scaled:3: three times slower</option>
-          <option value="scaled:0.25">scaled:0.25: four times faster</option>
-          <option value="instant">instant: no delays</option>
-        </select>
-      </div>
-      <div>
-        <label for="ignore">Body fields ignored when matching</label>
-        <input id="ignore" autocomplete="off" spellcheck="false" value="user, metadata">
-      </div>
-    </div>
-    <div class="actions">
-      <button class="primary" id="run" type="submit" disabled>Send to Tape</button>
-      <span class="muted" id="hint">Loading Tape (about 2 MB)…</span>
-    </div>
-  </form>
 
-  <section aria-labelledby="result-label">
-    <h2 id="result-label">Response</h2>
-    <div aria-live="polite">
-      <p id="status">Waiting for Tape to load…</p>
-      <p id="error" role="alert" hidden></p>
-    </div>
-    <div id="answer-wrap" hidden>
-      <h2>Assembled answer</h2>
-      <div class="answer" id="answer"></div>
-    </div>
-    <div id="diff-wrap" hidden>
-      <h2>Diff against the nearest tape</h2>
-      <p class="muted" id="nearest"></p>
-      <pre class="diff" id="diff"></pre>
-    </div>
-    <h2>Chunks as the client received them</h2>
-    <p class="muted">Each box is one write to the client, with the wait before it. For a stream, the boxes are the recorded chunk boundaries.</p>
-    <ol class="chunks" id="chunks"></ol>
-    <details>
-      <summary>Response headers</summary>
-      <pre id="headers"></pre>
-    </details>
-    <details>
-      <summary>Tape report (what <code>tape report</code> prints)</summary>
-      <pre id="report"></pre>
-    </details>
+    <section class="stack" aria-labelledby="result-label">
+      <h2 class="label" id="result-label">Response</h2>
+      <div aria-live="polite">
+        <p id="status">Waiting for Tape to load…</p>
+      </div>
+      <pre class="out error" id="error" role="alert" hidden></pre>
+      <div class="stack" id="answer-wrap" hidden>
+        <h3>Assembled answer</h3>
+        <div class="answer" id="answer"></div>
+      </div>
+      <div class="stack" id="diff-wrap" hidden>
+        <h3>Diff against the nearest tape</h3>
+        <p class="meta" id="nearest"></p>
+        <pre class="out diff" id="diff"></pre>
+      </div>
+      <h3>Chunks as the client received them</h3>
+      <p class="meta">Each box is one write to the client, with the wait before it. For a stream, the boxes are the recorded chunk boundaries.</p>
+      <ol class="chunks" id="chunks"></ol>
+      <div>
+        <details>
+          <summary>Response headers</summary>
+          <pre class="out" id="headers"></pre>
+        </details>
+        <details>
+          <summary>Tape report (what <code>tape report</code> prints)</summary>
+          <pre class="out" id="report"></pre>
+        </details>
+      </div>
+    </section>
+  </div>
+
+  <section class="stack" style="margin-top:var(--space-60)" aria-labelledby="tapes-label">
+    <h2 id="tapes-label">Bundled tapes</h2>
+    <p class="muted">The tape files this page replays, exactly as Tape wrote them. Secrets were scrubbed when they were recorded.</p>
+    <div id="tapes"></div>
   </section>
-
-  <h2>Bundled tapes</h2>
-  <p class="muted">The tape files this page replays, exactly as Tape wrote them. Secrets were scrubbed when they were recorded.</p>
-  <div id="tapes"></div>
 </main>
 
 <script src="wasm_exec.js"></script>
@@ -168,21 +133,6 @@
   const maxWaitMs = 1500;
   let ready = false, runId = 0;
 
-  // Theme: auto follows the system; the button cycles auto, light, dark.
-  const themes = ['auto', 'light', 'dark'];
-  let theme = 0;
-  const applyTheme = () => {
-    const t = themes[theme];
-    if (t === 'auto') document.documentElement.removeAttribute('data-theme');
-    else document.documentElement.setAttribute('data-theme', t);
-    $('theme').textContent = 'Theme: ' + t;
-    const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
-    document.querySelector('.logo').src = dark ? 'logo-dark.svg' : 'logo-light.svg';
-  };
-  $('theme').addEventListener('click', () => { theme = (theme + 1) % themes.length; applyTheme(); });
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
-  applyTheme();
-
   const pick = i => {
     const p = presets[i];
     $('method').value = 'POST';
@@ -193,6 +143,7 @@
   presets.forEach((p, i) => {
     const b = document.createElement('button');
     b.type = 'button';
+    b.className = 'chip';
     b.textContent = p.label;
     b.setAttribute('aria-pressed', 'false');
     b.addEventListener('click', () => { pick(i); if (ready) run(); });
@@ -201,7 +152,7 @@
   ['body', 'path', 'method'].forEach(id => $(id).addEventListener('input', () =>
     document.querySelectorAll('#presets button').forEach(b => b.setAttribute('aria-pressed', 'false'))));
 
-  const setStatus = (text, cls) => { $('status').textContent = text; $('status').className = cls || ''; };
+  const setStatus = (text, state) => { $('status').textContent = text; $('status').className = state ? 'state ' + state : ''; };
   const showError = msg => { $('error').textContent = msg; $('error').hidden = !msg; };
   const visible = s => s.replace(/\r/g, '\\r').replace(/\n/g, '\\n\n');
   const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -243,21 +194,21 @@
       headers: { 'Content-Type': 'application/json' }, timing: $('timing').value, ignore,
     };
     const out = JSON.parse(globalThis.tapePlayground.replay(JSON.stringify(input)));
-    if (out.error) { setStatus('Not sent', 'bad'); showError(out.error); return; }
+    if (out.error) { setStatus('Not sent', 'fail'); showError(out.error); return; }
     headers = out.headers || {};
     $('headers').textContent = `HTTP ${out.status}\n` + Object.keys(headers).sort().map(k => `${k}: ${headers[k].join(', ')}`).join('\n');
     $('report').textContent = out.report_text;
     const miss = out.report.missing && out.report.missing[0];
     const streamed = (headers['Content-Type'] || [''])[0].startsWith('text/event-stream');
     if (miss) {
-      setStatus(`HTTP ${out.status}: no tape matches ${miss.method} ${miss.path}. Tape fails loudly instead of calling the provider.`, 'bad');
+      setStatus(`HTTP ${out.status}: no tape matches ${miss.method} ${miss.path}. Tape fails loudly instead of calling the provider.`, 'fail');
       if (miss.nearest) {
         $('nearest').textContent = `Nearest tape: ${miss.nearest}. Lines starting with - are in the tape, + in your request.`;
         renderDiff(miss.diff);
         $('diff-wrap').hidden = false;
       }
     } else if (out.status) {
-      setStatus(`HTTP ${out.status}: replaying ${out.tape}, ${out.chunks.length} chunk${out.chunks.length === 1 ? '' : 's'}…`, 'ok');
+      setStatus(`HTTP ${out.status}: replaying ${out.tape}, ${out.chunks.length} chunk${out.chunks.length === 1 ? '' : 's'}…`, 'warn');
     }
     if (!miss) $('answer-wrap').hidden = false;
     await sleep(Math.min(out.header_wait_ms, maxWaitMs));
@@ -267,7 +218,7 @@
       if (id !== runId) return;
       const li = document.createElement('li');
       const meta = document.createElement('div');
-      meta.className = 'meta';
+      meta.className = 'chunk-meta meta';
       const left = document.createElement('span');
       left.textContent = `chunk ${i + 1}`;
       const right = document.createElement('span');
@@ -284,7 +235,7 @@
     }
     if (!miss && out.status) {
       setStatus(`HTTP ${out.status}: replayed ${out.tape}, ${out.chunks.length} chunk${out.chunks.length === 1 ? '' : 's'}` +
-        (out.chunk_exact ? ', byte for byte identical to the tape ✓' : ', but the bytes differ from the tape'), out.chunk_exact ? 'ok' : 'bad');
+        (out.chunk_exact ? ', byte for byte identical to the tape ✓' : ', but the bytes differ from the tape'), out.chunk_exact ? 'ok' : 'fail');
     }
   }
 
@@ -301,6 +252,7 @@
       const s = document.createElement('summary');
       s.textContent = `${t.name}.json: ${t.method} ${t.path}, ${t.streamed ? t.chunks + ' chunks' : 'not streamed'}`;
       const pre = document.createElement('pre');
+      pre.className = 'out';
       pre.textContent = t.file;
       d.append(s, pre);
       return d;
@@ -309,7 +261,7 @@
 
   pick(0);
   if (typeof WebAssembly !== 'object' || typeof Go !== 'function') {
-    setStatus('This browser cannot run WebAssembly, which the playground needs.', 'bad');
+    setStatus('This browser cannot run WebAssembly, which the playground needs.', 'fail');
     $('hint').textContent = '';
     return;
   }
@@ -325,7 +277,7 @@
   WebAssembly.instantiateStreaming(fetch('tape.wasm'), go.importObject)
     .then(r => go.run(r.instance))
     .catch(err => {
-      setStatus('Tape could not load.', 'bad');
+      setStatus('Tape could not load.', 'fail');
       showError(String(err));
       $('hint').textContent = '';
     });
