@@ -87,6 +87,10 @@ jobs:
         with:
           ref: v${{ needs.release.outputs.version }}
       - if: steps.secrets.outputs.present == 'true'
+        uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+      - if: steps.secrets.outputs.present == 'true'
         run: ./scripts/build-site.sh
       - if: steps.secrets.outputs.present == 'true'
         id: wrangler
@@ -101,6 +105,23 @@ jobs:
         env:
           URL: ${{ steps.wrangler.outputs.deployment-url }}
         run: ./scripts/smoke-site.sh "$URL" "$VERSION"
+      - if: steps.secrets.outputs.present == 'true'
+        uses: pnpm/action-setup@v6.1.1
+        with:
+          version: 10
+      - if: steps.secrets.outputs.present == 'true'
+        uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 22
+      - if: steps.secrets.outputs.present == 'true'
+        name: Drive the live playground with Playwright
+        working-directory: e2e
+        env:
+          BASE_URL: ${{ steps.wrangler.outputs.deployment-url }}
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
+          pnpm test
       - if: failure() && steps.secrets.outputs.present == 'true'
         name: Report the failed smoke test on the release
         env:

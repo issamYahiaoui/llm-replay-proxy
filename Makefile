@@ -3,7 +3,7 @@ LDFLAGS := -s -w -X github.com/issamYahiaoui/llm-replay-proxy/internal/cli.Versi
 SCC ?= $(shell go env GOPATH)/bin/scc
 export SCC
 
-.PHONY: dev build build-otel obs-check test lint typecheck examples record-examples tools bench stats stats-check dist demo site docker
+.PHONY: playground e2e dev build build-otel obs-check test lint typecheck examples record-examples tools bench stats stats-check dist demo site docker
 
 ## dev: run the proxy replaying the example tapes on :8787
 dev:
@@ -25,12 +25,14 @@ lint:
 	@test -z "$$(gofmt -l .)" || (gofmt -l . && exit 1)
 	golangci-lint run ./...
 	golangci-lint run --build-tags otel ./...
+	GOOS=js GOARCH=wasm golangci-lint run ./cmd/playground/ ./internal/playground/
 
 ## typecheck: vet both builds; the default binary must link no third-party module
 typecheck:
 	go vet ./...
 	go vet -tags otel ./...
 	cd examples/go && go vet ./...
+	GOOS=js GOARCH=wasm go vet ./cmd/playground ./internal/playground
 	./scripts/check-no-deps.sh
 
 ## obs-check: after `docker compose --profile obs up -d`, check dashboard, traces and metrics
@@ -66,9 +68,17 @@ dist:
 demo: build
 	./demo/render.sh
 
+## e2e: build the site and drive the browser playground with Playwright
+e2e: site
+	cd e2e && pnpm install --frozen-lockfile && pnpm typecheck && pnpm test
+
 ## site: assemble the static Cloudflare site into site/dist
 site:
 	./scripts/build-site.sh
 
 docker:
 	docker build --build-arg VERSION=$(VERSION) -t llm-replay-proxy:local .
+
+## playground: re-record the tapes bundled into the browser playground
+playground:
+	./scripts/record-playground-tapes.sh
