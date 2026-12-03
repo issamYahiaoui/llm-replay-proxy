@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "sequence": 1,
+  "recorded_at": "2026-12-03T07:35:10.797345682Z",
+  "request": {
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "headers": {
+      "Accept": [
+        "*/*"
+      ],
+      "Content-Type": [
+        "application/json"
+      ],
+      "User-Agent": [
+        "curl/8.5.0"
+      ]
+    },
+    "body": {
+      "model": "example-model",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Summarise Tape in one line."
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ],
+      "Date": [
+        "Thu, 03 Dec 2026 07:35:10 GMT"
+      ]
+    },
+    "latency_ms": 40.659,
+    "body": "{\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Tape records the stream once and replays every chunk exactly as it arrived.\",\"role\":\"assistant\"}}],\"created\":1767225600,\"id\":\"chatcmpl-tape-0001\",\"model\":\"example-model\",\"object\":\"chat.completion\",\"usage\":{\"completion_tokens\":13,\"prompt_tokens\":12,\"total_tokens\":25}}\n"
+  }
+}
