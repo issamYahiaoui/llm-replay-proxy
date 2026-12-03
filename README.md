@@ -186,6 +186,13 @@ tape, never a live provider call. Nothing typed leaves the browser tab. `make e2
 and drives the default example and an edited request with Playwright on a desktop and a phone
 viewport; the release workflow runs the same tests against the deployed site.
 
+The site is black and white: dark by default, with a button that switches to light and remembers
+the choice. States are shown by a shape and a word rather than a colour. The stylesheet
+(`site/ink.css`, kept unedited) and its fonts are served from the site itself, with no CDN; the
+fonts are under the SIL Open Font License ([`site/fonts/OFL.txt`](site/fonts/OFL.txt)), and
+Tape's own rules live in `site/tape.css`. A Playwright test reads every computed colour on each
+page, in both themes, and fails on any colour with a hue.
+
 ## Design decisions and tradeoffs
 
 - **A proxy, not a library.** One binary serves every language. The cost: the test has to set a
