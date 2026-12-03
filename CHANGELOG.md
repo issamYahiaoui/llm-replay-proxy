@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.6.0](https://github.com/issamYahiaoui/llm-replay-proxy/compare/v0.5.0...v0.6.0) (2026-12-03)
+
+### Features
+
+* **site:** icon theme switch, shared code, JSON and table blocks ([fb608b1](https://github.com/issamYahiaoui/llm-replay-proxy/commit/fb608b13790920107b0cd08fb8e9d27f64331385))
+
 ## [0.5.0](https://github.com/issamYahiaoui/llm-replay-proxy/compare/v0.4.0...v0.5.0) (2026-12-03)
 
 ### Features
