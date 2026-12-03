@@ -4,7 +4,7 @@ Status: accepted. The observability part is superseded by [ADR 0006](0006-opente
 
 ## Context
 
-The series standard (4.7) asks for OpenTelemetry with the GenAI semantic conventions pinned to
+The goal is OpenTelemetry with the GenAI semantic conventions pinned to
 `open-telemetry/semantic-conventions-genai` v0.1.0, and a Grafana dashboard per backend. Tape is a
 test-time tool: it makes no LLM calls of its own in replay mode, and its value is being one small
 binary with no dependencies (ADR 0001).
@@ -27,5 +27,5 @@ binary with no dependencies (ADR 0001).
 
 ## Consequences
 
-- Until the backlog item lands, this repo does not meet 4.7 in full. The gap is stated in the
-  README's "When not to use this" section and in `BACKLOG.md`.
+- Until that lands, telemetry is incomplete. The gap is stated in the README's "When not to
+  use this" section.

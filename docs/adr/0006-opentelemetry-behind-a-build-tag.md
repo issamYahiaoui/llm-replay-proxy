@@ -4,7 +4,7 @@ Status: accepted. Supersedes the observability part of ADR 0005.
 
 ## Context
 
-STANDARDS 4.7 asks for traces, metrics and logs carrying the trace id, with the OpenTelemetry
+The goal is traces, metrics and logs carrying the trace id, with the OpenTelemetry
 GenAI semantic conventions pinned to `open-telemetry/semantic-conventions-genai` v0.1.0, a local
 `grafana/otel-lgtm` stack under a compose profile, and a dashboard in `ops/grafana/`. Tape's
 default binary has no third-party modules (ADR 0001), and the OpenTelemetry Go SDK with its

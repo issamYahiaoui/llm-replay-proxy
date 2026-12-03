@@ -225,10 +225,9 @@ Use Tape when you want the stream your code saw, byte for byte, in more than one
 > Tapes contain your prompts and the model's answers. Secrets are scrubbed; other private data in
 > a prompt is not. Review tapes before committing them.
 
-## Roadmap
+## Contributing
 
-v1 milestones are in [`ROADMAP.md`](ROADMAP.md). Next improvements, one per release, are ranked in
-[`BACKLOG.md`](BACKLOG.md). Changes are listed in [`CHANGELOG.md`](CHANGELOG.md).
+Bug reports and ideas are welcome in [issues](https://github.com/issamYahiaoui/llm-replay-proxy/issues). Changes per release are in [`CHANGELOG.md`](CHANGELOG.md).
 
 <!-- SERIES:START -->
 ## Part of a series
