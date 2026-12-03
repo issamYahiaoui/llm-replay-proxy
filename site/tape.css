@@ -1,0 +1,43 @@
+/* Tape's own rules on top of ink.css. Every colour is an ink.css token. */
+/* Component display rules must not unhide elements the page hides. */
+[hidden] { display: none !important; }
+main { padding-block: var(--space-40) var(--space-60); }
+section + section { margin-top: var(--space-60); }
+.stack-lg { display: grid; gap: var(--space-24); }
+.hero { display: grid; gap: var(--space-16); }
+.hero h1 { font-size: clamp(34px, 5vw, 56px); }
+.hero .actions { display: flex; flex-wrap: wrap; gap: var(--space-8); margin-top: var(--space-8); }
+.section-head { display: grid; gap: var(--space-8); margin-bottom: var(--space-16); }
+.section-head h2 { font-size: clamp(22px, 2.6vw, 30px); }
+.media { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius-tile); background: var(--fill); }
+.out code { font-size: inherit; }
+/* Controls need a 3:1 border against the page; ink.css's chip border is decorative. */
+.chip { border-color: var(--line-strong); }
+.version { vertical-align: middle; }
+
+/* Playground */
+.play-head { display: grid; gap: var(--space-12); margin-bottom: var(--space-24); }
+.grid-2 { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: var(--space-12); }
+.grid-even { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-12); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--space-12); align-items: center; }
+.out.wrap-text { white-space: pre-wrap; word-break: break-word; }
+#status { min-height: 24px; }
+ol.chunks { display: grid; gap: var(--space-8); margin: 0; padding: 0; list-style: none; }
+ol.chunks li { overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-input); }
+ol.chunks .chunk-meta { display: flex; justify-content: space-between; gap: var(--space-8); padding: 4px 12px; border-bottom: 1px solid var(--line); background: var(--fill); }
+ol.chunks pre { padding: 8px 12px; overflow-x: auto; white-space: pre-wrap; word-break: break-word; }
+.answer { min-height: 2.6em; padding: 12px 14px; border: 1px dashed var(--line-strong); border-radius: var(--radius-input); font-size: 17px; }
+.diff .add, .diff .del { display: block; }
+.diff .add { background: var(--fill-2); font-weight: 600; }
+.diff .del { color: var(--ink-meta); text-decoration: line-through; text-decoration-color: var(--line-strong); }
+details { border-top: 1px solid var(--line); }
+details:last-child { border-bottom: 1px solid var(--line); }
+summary { padding: 12px 0; cursor: pointer; font-weight: 500; }
+details > pre { margin-bottom: var(--space-12); }
+
+/* 404 */
+.lost { display: grid; gap: var(--space-16); justify-items: start; padding-block: var(--space-88); }
+
+@media (max-width: 600px) {
+  .grid-2, .grid-even { grid-template-columns: minmax(0, 1fr); }
+}
