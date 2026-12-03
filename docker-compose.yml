@@ -30,7 +30,7 @@ services:
     depends_on: [fakellm]
     profiles: ["record"]
 
-  # Observability (STANDARDS 4.7). Off unless this profile is up.
+  # Observability. Off unless this profile is up.
   tape-obs:
     build:
       context: .
