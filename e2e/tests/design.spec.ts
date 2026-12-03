@@ -54,7 +54,14 @@ for (const { name, path } of pages) {
       await expect(header.getByRole('link', { name: 'GitHub' })).toBeVisible();
       await expect(header.getByRole('link', { name: 'All projects' }))
         .toHaveAttribute('href', 'https://agent-stack.mr-issam-yahiaoui.workers.dev');
-      await expect(header.getByRole('button', { name: 'Switch to light theme' })).toBeVisible();
+      // The theme switch is an icon with a label and no text, last in the header.
+      const theme = header.getByRole('button', { name: 'Light theme' });
+      await expect(theme).toBeVisible();
+      await expect(theme).toHaveText('');
+      await expect(theme).toHaveAttribute('aria-pressed', 'false');
+      expect(await header.locator('.wrap > *').last().evaluate(el => el.classList.contains('theme'))).toBe(true);
+      const order = await header.locator('nav a[data-keep]').allTextContents();
+      expect(order).toEqual(['All projects', 'GitHub']);
       await expect(page.locator('h1')).toHaveCSS('font-family', /^Outfit/);
       await expect(page.locator('body')).toHaveCSS('font-family', /^"DM Sans"/);
       expect(await page.evaluate(() => document.fonts.check('16px "DM Sans"'))).toBe(true);
@@ -66,16 +73,21 @@ for (const { name, path } of pages) {
 
 test('the theme button switches to light, is remembered, and stays without hue', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Switch to light theme' }).click();
+  const icon = () => page.locator('header .theme').evaluate(el => getComputedStyle(el, '::before').maskImage);
+  const sun = await icon();
+  await page.getByRole('button', { name: 'Light theme' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.getByRole('button', { name: 'Light theme' })).toHaveAttribute('aria-pressed', 'true');
+  expect(await icon()).not.toBe(sun);
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   await page.goto('/playground');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await expect(page.locator('#status')).toContainText('identical', { timeout: 15_000 });
   expect((await paintedColours(page)).filter(hasHue)).toEqual([]);
-  await page.getByRole('button', { name: 'Switch to dark theme' }).click();
+  await page.getByRole('button', { name: 'Light theme' }).click();
   await page.reload();
-  await expect(page.locator('html')).not.toHaveAttribute('data-theme', /.*/);
+  await expect(page.locator('html')).not.toHaveAttribute('data-theme', 'light');
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(10, 10, 10)');
 });
 
 test('a miss and an input error are shown with a shape and a word', async ({ page }) => {
