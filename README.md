@@ -7,6 +7,8 @@
 
 Record real LLM API traffic once, replay it byte for byte in tests, in any language.
 
+**[Try it in your browser](https://llm-replay-proxy.mr-issam-yahiaoui.workers.dev/playground)**: replay a recorded stream chunk by chunk, edit the request, and see the miss with its diff. No install, no key.
+
 [![CI](https://github.com/issamYahiaoui/llm-replay-proxy/actions/workflows/ci.yml/badge.svg)](https://github.com/issamYahiaoui/llm-replay-proxy/actions/workflows/ci.yml)
 ![Go 1.26](https://img.shields.io/badge/go-1.26-00ADD8)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -62,10 +64,10 @@ In GitHub Actions:
 <!-- STATS:START -->
 | What | Number | How it was measured |
 |---|---|---|
-| Go source | 2,841 lines in 25 files | `scc`, code lines in `cmd/ internal/ tools/`, tests excluded |
-| Go tests | 1,395 lines | `scc`, code lines in `*_test.go` |
+| Go source | 3,150 lines in 28 files | `scc`, code lines in `cmd/ internal/ tools/`, tests excluded |
+| Go tests | 1,555 lines | `scc`, code lines in `*_test.go` |
 | Examples | Python 14, TypeScript 19, Go 61 lines | `scc`, code lines in `examples/` |
-| Tests | 43 tests, 89.5% statement coverage, 1.8 s wall time | `go test -tags otel -coverpkg=./internal/... ./...` |
+| Tests | 51 tests, 89.6% statement coverage, 5.8 s wall time | `go test -tags otel -coverpkg=./internal/... ./...` |
 | Direct runtime dependencies | 0 in the default binary, 7 with `-tags otel` | modules imported by `./cmd/tape` and its packages (`go list -deps`) |
 | Binary size | 7.2 MB | `tape`, linux/amd64, go1.26.11, `-trimpath -ldflags "-s -w"` |
 | Overhead per request (passthrough) | p50 131 µs, p95 367 µs | `make bench`, 200 runs after 20 warm-up |
@@ -175,6 +177,15 @@ first chunk and token rates, with the latest traces below:
 
 <img src="assets/dashboard.png" alt="Grafana dashboard for Tape: call counts by replayed, recorded and missed, calls per second by mode, p50 and p95 call duration and time to first chunk, tokens per second, and recent traces" width="100%">
 
+### Browser playground
+
+[The playground](https://llm-replay-proxy.mr-issam-yahiaoui.workers.dev/playground) runs the same replay proxy and HTTP handler as the binary,
+compiled to WebAssembly from [`cmd/playground`](cmd/playground). It bundles three tapes recorded
+from the fake LLM (`make playground` re-records them), so every answer on the page is a recorded
+tape, never a live provider call. Nothing typed leaves the browser tab. `make e2e` builds the site
+and drives the default example and an edited request with Playwright on a desktop and a phone
+viewport; the release workflow runs the same tests against the deployed site.
+
 ## Design decisions and tradeoffs
 
 - **A proxy, not a library.** One binary serves every language. The cost: the test has to set a
@@ -189,6 +200,9 @@ first chunk and token rates, with the latest traces below:
 - **No third-party Go modules by default.** The default binary links only the standard library;
   logs use `log/slog`. OpenTelemetry lives behind the `otel` build tag, and CI checks that the
   default binary stays dependency-free. ([ADR 0001](docs/adr/0001-single-go-binary-ports-and-adapters.md), [ADR 0006](docs/adr/0006-opentelemetry-behind-a-build-tag.md))
+- **The playground runs the real code.** WebAssembly instead of a JavaScript rewrite, so the page
+  cannot drift from the binary. The cost is a 2 MB download (compressed) on first load.
+  ([ADR 0007](docs/adr/0007-playground-in-webassembly.md))
 - **First chunk is the first output event.** Time to first chunk is measured to the first stream
   event carrying text, tool-call or reasoning content, as the conventions define it, not to the
   first TCP read. Replayed spans measure the replay timing, not the provider.

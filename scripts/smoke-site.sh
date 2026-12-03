@@ -17,8 +17,9 @@ done
 [ -n "$page" ] || { echo "$url/ did not answer 200 within 3 minutes"; exit 1; }
 grep -q "Tape" <<<"$page" || { echo "page does not mention Tape"; exit 1; }
 grep -q "v$version" <<<"$page" || { echo "page is not version $version"; exit 1; }
-for path in demo.gif walkthrough.mp4 results.json; do
+for path in demo.gif walkthrough.mp4 results.json playground tape.wasm wasm_exec.js; do
   code=$(curl -s -o /dev/null -w '%{http_code}' "$url/$path")
   [ "$code" = 200 ] || { echo "$path returned $code"; exit 1; }
 done
+grep -q "tape-playground-ready" <(curl -fsS "$url/playground") || { echo "playground page is not the Tape playground"; exit 1; }
 echo "smoke test passed"

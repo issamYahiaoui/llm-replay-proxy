@@ -39,6 +39,14 @@ jobs:
         with:
           version: v2.15.0
           args: --build-tags otel
+      - name: Lint the WebAssembly playground
+        uses: golangci/golangci-lint-action@v9.3.0
+        env:
+          GOOS: js
+          GOARCH: wasm
+        with:
+          version: v2.15.0
+          args: ./cmd/playground/ ./internal/playground/
 
   typecheck:
     runs-on: ubuntu-latest
@@ -99,6 +107,29 @@ jobs:
           pnpm test
       - name: Tape report (fails if any request had no tape)
         run: tape report --url "${{ steps.tape.outputs.url }}" --strict
+
+  playground:
+    name: Browser playground (WebAssembly + Playwright)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: pnpm/action-setup@v6.1.1
+        with:
+          version: 10
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 22
+      - run: ./scripts/build-site.sh
+      - run: ls -l site/dist/tape.wasm
+      - working-directory: e2e
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm typecheck
+          pnpm exec playwright install --with-deps chromium
+          pnpm test
 
   docker:
     runs-on: ubuntu-latest

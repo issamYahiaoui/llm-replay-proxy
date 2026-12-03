@@ -1,0 +1,123 @@
+{
+  "version": 1,
+  "sequence": 1,
+  "recorded_at": "2026-12-03T07:35:10.065421031Z",
+  "request": {
+    "method": "POST",
+    "path": "/v1/messages",
+    "headers": {
+      "Accept": [
+        "*/*"
+      ],
+      "Anthropic-Version": [
+        "2023-06-01"
+      ],
+      "Content-Type": [
+        "application/json"
+      ],
+      "User-Agent": [
+        "curl/8.5.0"
+      ]
+    },
+    "body": {
+      "model": "example-model",
+      "max_tokens": 256,
+      "stream": true,
+      "messages": [
+        {
+          "role": "user",
+          "content": "What does Tape do?"
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Cache-Control": [
+        "no-cache"
+      ],
+      "Content-Type": [
+        "text/event-stream"
+      ],
+      "Date": [
+        "Thu, 03 Dec 2026 07:35:10 GMT"
+      ]
+    },
+    "latency_ms": 0.344,
+    "chunks": [
+      {
+        "delay_ms": 40.265,
+        "data": "event: message_start\ndata: {\"message\":{\"content\":[],\"id\":\"msg_tape_0001\",\"model\":\"example-model\",\"role\":\"assistant\",\"type\":\"message\",\"usage\":{\"input_tokens\":12,\"output_tokens\":0}},\"type\":\"message_start\"}\n\n"
+      },
+      {
+        "delay_ms": 40.368,
+        "data": "event: content_block_start\ndata: {\"content_block\":{\"text\":\"\",\"type\":\"text\"},\"index\":0,\"type\":\"content_block_start\"}\n\n"
+      },
+      {
+        "delay_ms": 40.273,
+        "data": "event: content_block_delta\ndata: {\"delta\":{\"text\":\"Tape\",\"type\":\"text_delta\"},\"index\":0,\"type\":\"content_block_delta\"}\n\n"
+      },
+      {
+        "delay_ms": 40.299,
+        "data": "event: content_block_delta\ndata: {\"delta\":{\"text\":\" records\",\"type\":\"text_delta\"},\"index\":0,\"type\":\"content_block_delta\"}\n\n"
+      },
+      {
+        "delay_ms": 40.369,
+        "data": "event: content_block_delta\ndata: {\"delta\":{\"text\":\" the\",\"type\":\"text_delta\"},\"index\":0,\"type\":\"content_block_delta\"}\n\n"
+      },
+      {
+        "delay_ms": 40.279,
+        "data": "event: content_block_delta\ndata: {\"delta\":{\"text\":\" stream\",\"type\":\"text_delta\"},\"index\":0,\"type\":\"content_block_delta\"}\n\n"
+      },
+      {
+        "delay_ms": 40.319,
+        "data": "event: content_block_delta\ndata: {\"delta\":{\"text\":\" once\",\"type\":\"text_delta\"},\"index\":0,\"type\":\"content_block_delta\"}\n\n"
+      },
+      {
+        "delay_ms": 40.308,
+        "data": "event: content_block_delta\ndata: {\"delta\":{\"text\":\" and\",\"type\":\"text_delta\"},\"index\":0,\"type\":\"content_block_delta\"}\n\n"
+      },
+      {
+        "delay_ms": 40.257,
+        "data": "event: content_block_delta\ndata: {\"delta\":{\"text\":\" replays\",\"type\":\"text_delta\"},\"index\":0,\"type\":\"content_block_delta\"}\n\n"
+      },
+      {
+        "delay_ms": 40.274,
+        "data": "event: content_block_delta\ndata: {\"delta\":{\"text\":\" every\",\"type\":\"text_delta\"},\"index\":0,\"type\":\"content_block_delta\"}\n\n"
+      },
+      {
+        "delay_ms": 40.33,
+        "data": "event: content_block_delta\ndata: {\"delta\":{\"text\":\" chunk\",\"type\":\"text_delta\"},\"index\":0,\"type\":\"content_block_delta\"}\n\n"
+      },
+      {
+        "delay_ms": 40.308,
+        "data": "event: content_block_delta\ndata: {\"delta\":{\"text\":\" exactly\",\"type\":\"text_delta\"},\"index\":0,\"type\":\"content_block_delta\"}\n\n"
+      },
+      {
+        "delay_ms": 40.268,
+        "data": "event: content_block_delta\ndata: {\"delta\":{\"text\":\" as\",\"type\":\"text_delta\"},\"index\":0,\"type\":\"content_block_delta\"}\n\n"
+      },
+      {
+        "delay_ms": 40.305,
+        "data": "event: content_block_delta\ndata: {\"delta\":{\"text\":\" it\",\"type\":\"text_delta\"},\"index\":0,\"type\":\"content_block_delta\"}\n\n"
+      },
+      {
+        "delay_ms": 40.22,
+        "data": "event: content_block_delta\ndata: {\"delta\":{\"text\":\" arrived.\",\"type\":\"text_delta\"},\"index\":0,\"type\":\"content_block_delta\"}\n\n"
+      },
+      {
+        "delay_ms": 40.293,
+        "data": "event: content_block_stop\ndata: {\"index\":0,\"type\":\"content_block_stop\"}\n\n"
+      },
+      {
+        "delay_ms": 40.303,
+        "data": "event: message_delta\ndata: {\"delta\":{\"stop_reason\":\"end_turn\"},\"type\":\"message_delta\",\"usage\":{\"output_tokens\":13}}\n\n"
+      },
+      {
+        "delay_ms": 40.357,
+        "data": "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
+      }
+    ]
+  }
+}

@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tape playground</title>
+<meta name="description" content="Replay a recorded LLM stream chunk by chunk in your browser, change the request, and see the miss with a diff against the nearest tape.">
+<link rel="icon" href="logo-light.svg" type="image/svg+xml">
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --accent: #c2410c; --accent-fg: #ffffff;
+    --code: #f6f8fa; --line: #d1d9e0; --ok: #1a7f37; --bad: #cf222e; --add-bg: #dafbe1; --del-bg: #ffebe9;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0d1117; --fg: #e6edf3; --muted: #9198a1; --accent: #f0883e; --accent-fg: #0d1117;
+      --code: #161b22; --line: #30363d; --ok: #3fb950; --bad: #f85149; --add-bg: #12261e; --del-bg: #2d1214;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0d1117; --fg: #e6edf3; --muted: #9198a1; --accent: #f0883e; --accent-fg: #0d1117;
+    --code: #161b22; --line: #30363d; --ok: #3fb950; --bad: #f85149; --add-bg: #12261e; --del-bg: #2d1214;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.55 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+  main { max-width: 960px; margin: 0 auto; padding: 24px 16px 64px; }
+  header { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  header img { width: 40px; height: 40px; }
+  header .title { flex: 1; min-width: 200px; }
+  h1 { margin: 0; font-size: 1.6rem; }
+  h2 { font-size: 1.1rem; margin: 1.8rem 0 .5rem; }
+  .muted { color: var(--muted); }
+  a { color: var(--accent); }
+  .note { border-left: 4px solid var(--accent); background: var(--code); padding: 10px 14px; border-radius: 6px; margin: 16px 0; }
+  .presets { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 16px; }
+  button, select, input, textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
+  button { padding: 6px 12px; cursor: pointer; min-height: 40px; }
+  button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; }
+  button:disabled { opacity: .6; cursor: progress; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  label { display: block; font-size: .9rem; font-weight: 600; margin: 10px 0 4px; }
+  input, select, textarea { width: 100%; padding: 8px 10px; min-height: 40px; }
+  textarea { font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; min-height: 180px; resize: vertical; }
+  .row { display: grid; grid-template-columns: 120px 1fr; gap: 12px; }
+  .row3 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .actions { display: flex; gap: 12px; align-items: center; margin-top: 14px; flex-wrap: wrap; }
+  pre { background: var(--code); padding: 10px 12px; border-radius: 6px; overflow-x: auto; margin: 0; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; }
+  #status { font-weight: 600; margin: 0 0 8px; }
+  #status.ok { color: var(--ok); } #status.bad { color: var(--bad); }
+  #error { color: var(--bad); font-weight: 600; white-space: pre-wrap; }
+  ol.chunks { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+  ol.chunks li { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  ol.chunks .meta { display: flex; justify-content: space-between; gap: 8px; font-size: .8rem; padding: 3px 10px; color: var(--muted); border-bottom: 1px solid var(--line); }
+  ol.chunks pre { border-radius: 0; }
+  .answer { font-size: 1.05rem; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 6px; min-height: 2.6em; }
+  .diff .add { background: var(--add-bg); display: block; } .diff .del { background: var(--del-bg); display: block; }
+  details { margin-top: 8px; } summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  @media (max-width: 600px) { .row, .row3 { grid-template-columns: 1fr; gap: 0; } h1 { font-size: 1.35rem; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="logo-light.svg" alt="" class="logo">
+    <div class="title">
+      <h1>📼 Tape playground</h1>
+      <div class="muted">Replay a recorded LLM stream chunk by chunk, then change the request and watch it miss.</div>
+    </div>
+    <button id="theme" type="button" aria-label="Switch colour theme">Theme: auto</button>
+  </header>
+
+  <p class="note" id="about">
+    This page runs Tape's own Go code (the replay proxy and its HTTP handler), compiled to WebAssembly, in your browser.
+    The answers are <strong>recorded tapes</strong>: three exchanges captured from Tape's deterministic fake LLM. No provider is called,
+    no key is needed, and nothing you type leaves this tab or is stored.
+    <a href="./">Back to the Tape site</a>.
+  </p>
+
+  <h2 id="presets-label">Presets</h2>
+  <div class="presets" role="group" aria-labelledby="presets-label" id="presets"></div>
+
+  <form id="form" aria-describedby="about">
+    <div class="row">
+      <div>
+        <label for="method">Method</label>
+        <select id="method"><option>POST</option><option>GET</option><option>PUT</option><option>DELETE</option></select>
+      </div>
+      <div>
+        <label for="path">Path</label>
+        <input id="path" autocomplete="off" spellcheck="false">
+      </div>
+    </div>
+    <label for="body">Request body (edit it: a changed prompt has no tape)</label>
+    <textarea id="body" spellcheck="false"></textarea>
+    <div class="row3">
+      <div>
+        <label for="timing">Replay timing</label>
+        <select id="timing">
+          <option value="original">original: recorded delays</option>
+          <option value="scaled:3">scaled:3: three times slower</option>
+          <option value="scaled:0.25">scaled:0.25: four times faster</option>
+          <option value="instant">instant: no delays</option>
+        </select>
+      </div>
+      <div>
+        <label for="ignore">Body fields ignored when matching</label>
+        <input id="ignore" autocomplete="off" spellcheck="false" value="user, metadata">
+      </div>
+    </div>
+    <div class="actions">
+      <button class="primary" id="run" type="submit" disabled>Send to Tape</button>
+      <span class="muted" id="hint">Loading Tape (about 2 MB)…</span>
+    </div>
+  </form>
+
+  <section aria-labelledby="result-label">
+    <h2 id="result-label">Response</h2>
+    <div aria-live="polite">
+      <p id="status">Waiting for Tape to load…</p>
+      <p id="error" role="alert" hidden></p>
+    </div>
+    <div id="answer-wrap" hidden>
+      <h2>Assembled answer</h2>
+      <div class="answer" id="answer"></div>
+    </div>
+    <div id="diff-wrap" hidden>
+      <h2>Diff against the nearest tape</h2>
+      <p class="muted" id="nearest"></p>
+      <pre class="diff" id="diff"></pre>
+    </div>
+    <h2>Chunks as the client received them</h2>
+    <p class="muted">Each box is one write to the client, with the wait before it. For a stream, the boxes are the recorded chunk boundaries.</p>
+    <ol class="chunks" id="chunks"></ol>
+    <details>
+      <summary>Response headers</summary>
+      <pre id="headers"></pre>
+    </details>
+    <details>
+      <summary>Tape report (what <code>tape report</code> prints)</summary>
+      <pre id="report"></pre>
+    </details>
+  </section>
+
+  <h2>Bundled tapes</h2>
+  <p class="muted">The tape files this page replays, exactly as Tape wrote them. Secrets were scrubbed when they were recorded.</p>
+  <div id="tapes"></div>
+</main>
+
+<script src="wasm_exec.js"></script>
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const openAIBody = { model: 'example-model', stream: true, messages: [{ role: 'user', content: 'What does Tape do?' }] };
+  const presets = [
+    { label: 'OpenAI stream', path: '/v1/chat/completions', body: openAIBody },
+    { label: 'Ignored field still matches', path: '/v1/chat/completions', body: { user: 'visitor-42', ...openAIBody } },
+    { label: 'Changed prompt: miss with diff', path: '/v1/chat/completions',
+      body: { ...openAIBody, messages: [{ role: 'user', content: 'What does Tape cost?' }] } },
+    { label: 'Anthropic stream', path: '/v1/messages',
+      body: { model: 'example-model', max_tokens: 256, stream: true, messages: [{ role: 'user', content: 'What does Tape do?' }] } },
+  ];
+  const maxWaitMs = 1500;
+  let ready = false, runId = 0;
+
+  // Theme: auto follows the system; the button cycles auto, light, dark.
+  const themes = ['auto', 'light', 'dark'];
+  let theme = 0;
+  const applyTheme = () => {
+    const t = themes[theme];
+    if (t === 'auto') document.documentElement.removeAttribute('data-theme');
+    else document.documentElement.setAttribute('data-theme', t);
+    $('theme').textContent = 'Theme: ' + t;
+    const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.querySelector('.logo').src = dark ? 'logo-dark.svg' : 'logo-light.svg';
+  };
+  $('theme').addEventListener('click', () => { theme = (theme + 1) % themes.length; applyTheme(); });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+  applyTheme();
+
+  const pick = i => {
+    const p = presets[i];
+    $('method').value = 'POST';
+    $('path').value = p.path;
+    $('body').value = JSON.stringify(p.body, null, 2);
+    document.querySelectorAll('#presets button').forEach((b, j) => b.setAttribute('aria-pressed', String(i === j)));
+  };
+  presets.forEach((p, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = p.label;
+    b.setAttribute('aria-pressed', 'false');
+    b.addEventListener('click', () => { pick(i); if (ready) run(); });
+    $('presets').append(b);
+  });
+  ['body', 'path', 'method'].forEach(id => $(id).addEventListener('input', () =>
+    document.querySelectorAll('#presets button').forEach(b => b.setAttribute('aria-pressed', 'false'))));
+
+  const setStatus = (text, cls) => { $('status').textContent = text; $('status').className = cls || ''; };
+  const showError = msg => { $('error').textContent = msg; $('error').hidden = !msg; };
+  const visible = s => s.replace(/\r/g, '\\r').replace(/\n/g, '\\n\n');
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  // Pulls the text deltas out of OpenAI and Anthropic stream events.
+  const deltas = data => data.split('\n').filter(l => l.startsWith('data: ')).map(l => {
+    try {
+      const e = JSON.parse(l.slice(6));
+      if (e.choices) return e.choices.map(c => (c.delta && c.delta.content) || (c.message && c.message.content) || '').join('');
+      if (e.delta && e.delta.type === 'text_delta') return e.delta.text;
+    } catch { /* [DONE] and non-JSON lines carry no text */ }
+    return '';
+  }).join('');
+
+  const renderDiff = diff => {
+    $('diff').replaceChildren(...diff.split('\n').filter(Boolean).map(line => {
+      const s = document.createElement('span');
+      s.textContent = line;
+      if (line.startsWith('+')) s.className = 'add';
+      else if (line.startsWith('-')) s.className = 'del';
+      else s.append('\n');
+      return s;
+    }));
+  };
+
+  async function run() {
+    const id = ++runId;
+    showError('');
+    $('chunks').replaceChildren();
+    $('answer').textContent = '';
+    $('answer-wrap').hidden = true;
+    $('diff-wrap').hidden = true;
+    $('headers').textContent = '';
+    $('report').textContent = '';
+    let headers = {};
+    const ignore = $('ignore').value.split(',').map(s => s.trim()).filter(Boolean);
+    const input = {
+      method: $('method').value, path: $('path').value.trim(), body: $('body').value,
+      headers: { 'Content-Type': 'application/json' }, timing: $('timing').value, ignore,
+    };
+    const out = JSON.parse(globalThis.tapePlayground.replay(JSON.stringify(input)));
+    if (out.error) { setStatus('Not sent', 'bad'); showError(out.error); return; }
+    headers = out.headers || {};
+    $('headers').textContent = `HTTP ${out.status}\n` + Object.keys(headers).sort().map(k => `${k}: ${headers[k].join(', ')}`).join('\n');
+    $('report').textContent = out.report_text;
+    const miss = out.report.missing && out.report.missing[0];
+    const streamed = (headers['Content-Type'] || [''])[0].startsWith('text/event-stream');
+    if (miss) {
+      setStatus(`HTTP ${out.status}: no tape matches ${miss.method} ${miss.path}. Tape fails loudly instead of calling the provider.`, 'bad');
+      if (miss.nearest) {
+        $('nearest').textContent = `Nearest tape: ${miss.nearest}. Lines starting with - are in the tape, + in your request.`;
+        renderDiff(miss.diff);
+        $('diff-wrap').hidden = false;
+      }
+    } else if (out.status) {
+      setStatus(`HTTP ${out.status}: replaying ${out.tape}, ${out.chunks.length} chunk${out.chunks.length === 1 ? '' : 's'}…`, 'ok');
+    }
+    if (!miss) $('answer-wrap').hidden = false;
+    await sleep(Math.min(out.header_wait_ms, maxWaitMs));
+    let answer = '';
+    for (const [i, c] of out.chunks.entries()) {
+      await sleep(Math.min(c.wait_ms, maxWaitMs));
+      if (id !== runId) return;
+      const li = document.createElement('li');
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      const left = document.createElement('span');
+      left.textContent = `chunk ${i + 1}`;
+      const right = document.createElement('span');
+      right.textContent = `+${c.wait_ms.toFixed(1)} ms, ${new TextEncoder().encode(c.data).length} bytes`;
+      meta.append(left, right);
+      const pre = document.createElement('pre');
+      pre.textContent = visible(c.data);
+      li.append(meta, pre);
+      $('chunks').append(li);
+      if (!miss) {
+        answer += streamed ? deltas(c.data) : deltas('data: ' + c.data.trim());
+        $('answer').textContent = answer;
+      }
+    }
+    if (!miss && out.status) {
+      setStatus(`HTTP ${out.status}: replayed ${out.tape}, ${out.chunks.length} chunk${out.chunks.length === 1 ? '' : 's'}` +
+        (out.chunk_exact ? ', byte for byte identical to the tape ✓' : ', but the bytes differ from the tape'), out.chunk_exact ? 'ok' : 'bad');
+    }
+  }
+
+  $('form').addEventListener('submit', e => { e.preventDefault(); if (ready) run(); });
+  $('body').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (ready) run(); }
+  });
+
+  const renderTapes = () => {
+    const list = JSON.parse(globalThis.tapePlayground.tapes());
+    if (!Array.isArray(list)) { $('tapes').textContent = list.error; return; }
+    $('tapes').replaceChildren(...list.map(t => {
+      const d = document.createElement('details');
+      const s = document.createElement('summary');
+      s.textContent = `${t.name}.json: ${t.method} ${t.path}, ${t.streamed ? t.chunks + ' chunks' : 'not streamed'}`;
+      const pre = document.createElement('pre');
+      pre.textContent = t.file;
+      d.append(s, pre);
+      return d;
+    }));
+  };
+
+  pick(0);
+  if (typeof WebAssembly !== 'object' || typeof Go !== 'function') {
+    setStatus('This browser cannot run WebAssembly, which the playground needs.', 'bad');
+    $('hint').textContent = '';
+    return;
+  }
+  const go = new Go();
+  globalThis.addEventListener('tape-playground-ready', () => {
+    ready = true;
+    $('run').disabled = false;
+    $('hint').textContent = 'Ctrl+Enter in the body also sends.';
+    document.body.dataset.ready = 'true';
+    renderTapes();
+    run();
+  }, { once: true });
+  WebAssembly.instantiateStreaming(fetch('tape.wasm'), go.importObject)
+    .then(r => go.run(r.instance))
+    .catch(err => {
+      setStatus('Tape could not load.', 'bad');
+      showError(String(err));
+      $('hint').textContent = '';
+    });
+})();
+</script>
+</body>
+</html>
