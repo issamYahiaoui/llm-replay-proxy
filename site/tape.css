@@ -1,42 +1,50 @@
-/* Tape's own rules on top of ink.css. Every colour is an ink.css token. */
+/* Tape's own rules on top of ink.css. Every colour is an ink.css token and
+   every gap comes from its spacing scale. */
 /* Component display rules must not unhide elements the page hides. */
 [hidden] { display: none !important; }
-main { padding-block: var(--space-40) var(--space-60); }
-section + section { margin-top: var(--space-60); }
-.stack-lg { display: grid; gap: var(--space-24); }
-.hero { display: grid; gap: var(--space-16); }
-.hero h1 { font-size: clamp(34px, 5vw, 56px); }
-.hero .actions { display: flex; flex-wrap: wrap; gap: var(--space-8); margin-top: var(--space-8); }
-.section-head { display: grid; gap: var(--space-8); margin-bottom: var(--space-16); }
-.section-head h2 { font-size: clamp(22px, 2.6vw, 30px); }
+
+/* Page rhythm: a section starts 88px after the last one; its heading sits 12px
+   above its intro, and the content starts 24px below that. */
+main { padding-top: var(--space-60); }
+main > * + section { margin-top: var(--space-88); }
+.section-head { display: grid; gap: var(--space-12); margin-bottom: var(--space-24); }
+.hero { display: grid; gap: var(--space-12); }
+.hero .actions { margin-block: var(--space-12); }
+.version { vertical-align: middle; }
 .media { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius-tile); background: var(--fill); }
-.out code { font-size: inherit; }
+/* Running text in a framed note starts 16px in, like every block. */
+.note { padding: var(--space-16); }
 /* Controls need a 3:1 border against the page; ink.css's chip border is decorative. */
 .chip { border-color: var(--line-strong); }
-.version { vertical-align: middle; }
 
-/* Playground */
-.play-head { display: grid; gap: var(--space-12); margin-bottom: var(--space-24); }
+/* Groups: the gap inside a group is smaller than the gap between groups. */
+.group { display: grid; gap: var(--space-12); align-content: start; }
+/* One column that never grows past its track, so a long line scrolls inside its block. */
+.play > .stack, .group, .play form.stack { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+/* Controls beside each other share one height. */
+.input, .select { height: 46px; }
+.play > .stack { gap: var(--space-24); }
+.play form.stack { gap: var(--space-16); }
 .grid-2 { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: var(--space-12); }
 .grid-even { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-12); }
 .actions { display: flex; flex-wrap: wrap; gap: var(--space-12); align-items: center; }
-.out.wrap-text { white-space: pre-wrap; word-break: break-word; }
 #status { min-height: 24px; }
+.out.wrap-text { min-height: 60px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 17px; }
+
+/* Each chunk is one block; its caption carries the wait and the size. */
 ol.chunks { display: grid; gap: var(--space-8); margin: 0; padding: 0; list-style: none; }
-ol.chunks li { overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-input); }
-ol.chunks .chunk-meta { display: flex; justify-content: space-between; gap: var(--space-8); padding: 4px 12px; border-bottom: 1px solid var(--line); background: var(--fill); }
-ol.chunks pre { padding: 8px 12px; overflow-x: auto; white-space: pre-wrap; word-break: break-word; }
-.answer { min-height: 2.6em; padding: 12px 14px; border: 1px dashed var(--line-strong); border-radius: var(--radius-input); font-size: 17px; }
-.diff .add, .diff .del { display: block; }
-.diff .add { background: var(--fill-2); font-weight: 600; }
-.diff .del { color: var(--ink-meta); text-decoration: line-through; text-decoration-color: var(--line-strong); }
-details { border-top: 1px solid var(--line); }
-details:last-child { border-bottom: 1px solid var(--line); }
-summary { padding: 12px 0; cursor: pointer; font-weight: 500; }
-details > pre { margin-bottom: var(--space-12); }
+ol.chunks pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.block > figcaption > .chunk-wait { padding-inline-end: var(--space-16); text-align: end; }
+
+/* Folded details: one hairline between them, the block 16px under its summary. */
+.folds > details { border-top: 1px solid var(--line); }
+.folds > details:last-child { border-bottom: 1px solid var(--line); }
+.folds summary { display: flex; align-items: center; min-height: 44px; padding-block: var(--space-8); font-weight: 500; }
+.folds details > .block { margin-bottom: var(--space-16); }
 
 /* 404 */
-.lost { display: grid; gap: var(--space-16); justify-items: start; padding-block: var(--space-88); }
+.lost { display: grid; gap: var(--space-12); justify-items: start; padding-block: var(--space-88); }
+.lost .btn { margin-top: var(--space-12); }
 
 @media (max-width: 600px) {
   .grid-2, .grid-even { grid-template-columns: minmax(0, 1fr); }

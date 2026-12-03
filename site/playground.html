@@ -17,15 +17,15 @@
     <a class="brand" href="./">Tape</a>
     <nav aria-label="Site">
       <a href="playground" aria-current="page">Playground</a>
-      <a href="https://github.com/issamYahiaoui/llm-replay-proxy" data-keep>GitHub</a>
       <a href="https://agent-stack.mr-issam-yahiaoui.workers.dev" data-keep>All projects</a>
+      <a href="https://github.com/issamYahiaoui/llm-replay-proxy" data-keep>GitHub</a>
     </nav>
-    <button class="theme" id="theme" type="button">Light</button>
+    <button class="theme" type="button" aria-label="Light theme"></button>
   </div>
 </header>
 
 <main id="main" class="wrap">
-  <div class="play-head">
+  <div class="section-head play-head">
     <p class="eyebrow">Playground</p>
     <h1>Replay a stream, <span class="fade">then watch it miss.</span></h1>
     <p class="note" id="about">
@@ -38,8 +38,10 @@
 
   <div class="play">
     <div class="stack">
-      <h2 class="label" id="presets-label">Presets</h2>
-      <div class="chips" role="group" aria-labelledby="presets-label" id="presets"></div>
+      <div class="group">
+        <h2 class="label" id="presets-label">Presets</h2>
+        <div class="chips" role="group" aria-labelledby="presets-label" id="presets"></div>
+      </div>
 
       <form id="form" class="stack" aria-describedby="about">
         <div class="grid-2">
@@ -79,43 +81,59 @@
     </div>
 
     <section class="stack" aria-labelledby="result-label">
-      <h2 class="label" id="result-label">Response</h2>
-      <div aria-live="polite">
-        <p id="status">Waiting for Tape to load…</p>
+      <div class="group">
+        <h2 class="label" id="result-label">Response</h2>
+        <div aria-live="polite">
+          <p id="status">Waiting for Tape to load…</p>
+        </div>
       </div>
       <pre class="out error" id="error" role="alert" hidden></pre>
-      <div class="stack" id="answer-wrap" hidden>
+      <div class="group" id="answer-wrap" hidden>
         <h3>Assembled answer</h3>
-        <div class="answer" id="answer"></div>
+        <p class="out wrap-text" id="answer"></p>
       </div>
-      <div class="stack" id="diff-wrap" hidden>
+      <div class="group" id="diff-wrap" hidden>
         <h3>Diff against the nearest tape</h3>
-        <p class="meta" id="nearest"></p>
-        <pre class="out diff" id="diff"></pre>
+        <p class="meta">Lines starting with - are in the tape, + in your request.</p>
+        <figure class="block">
+          <figcaption id="nearest">nearest tape</figcaption>
+          <pre><code data-lang="diff" id="diff"></code></pre>
+        </figure>
       </div>
-      <h3>Chunks as the client received them</h3>
-      <p class="meta">Each box is one write to the client, with the wait before it. For a stream, the boxes are the recorded chunk boundaries.</p>
-      <ol class="chunks" id="chunks"></ol>
-      <div>
+      <div class="group">
+        <h3>Chunks as the client received them</h3>
+        <p class="meta">Each block is one write to the client, with the wait before it. For a stream, the blocks are the recorded chunk boundaries.</p>
+        <ol class="chunks" id="chunks"></ol>
+      </div>
+      <div class="folds">
         <details>
           <summary>Response headers</summary>
-          <pre class="out" id="headers"></pre>
+          <figure class="block">
+            <figcaption>HTTP response</figcaption>
+            <pre><code data-lang="http" id="headers"></code></pre>
+          </figure>
         </details>
         <details>
           <summary>Tape report (what <code>tape report</code> prints)</summary>
-          <pre class="out" id="report"></pre>
+          <figure class="block">
+            <figcaption>tape report</figcaption>
+            <pre><code data-lang="text" id="report"></code></pre>
+          </figure>
         </details>
       </div>
     </section>
   </div>
 
-  <section class="stack" style="margin-top:var(--space-60)" aria-labelledby="tapes-label">
-    <h2 id="tapes-label">Bundled tapes</h2>
-    <p class="muted">The tape files this page replays, exactly as Tape wrote them. Secrets were scrubbed when they were recorded.</p>
-    <div id="tapes"></div>
+  <section aria-labelledby="tapes-label">
+    <div class="section-head">
+      <h2 id="tapes-label">Bundled tapes</h2>
+      <p class="muted">The tape files this page replays, as Tape wrote them, shown as folding JSON. Secrets were scrubbed when they were recorded.</p>
+    </div>
+    <div class="folds" id="tapes"></div>
   </section>
 </main>
 
+<script src="ink.js"></script>
 <script src="wasm_exec.js"></script>
 <script>
 (() => {
@@ -167,15 +185,13 @@
     return '';
   }).join('');
 
-  const renderDiff = diff => {
-    $('diff').replaceChildren(...diff.split('\n').filter(Boolean).map(line => {
-      const s = document.createElement('span');
-      s.textContent = line;
-      if (line.startsWith('+')) s.className = 'add';
-      else if (line.startsWith('-')) s.className = 'del';
-      else s.append('\n');
-      return s;
-    }));
+  // Fills a <code data-lang> and lets ink.js highlight it and add the copy button.
+  const showCode = (id, text) => { $(id).textContent = text; ink.code($(id)); };
+  const make = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
   };
 
   async function run() {
@@ -185,8 +201,8 @@
     $('answer').textContent = '';
     $('answer-wrap').hidden = true;
     $('diff-wrap').hidden = true;
-    $('headers').textContent = '';
-    $('report').textContent = '';
+    showCode('headers', '');
+    showCode('report', '');
     let headers = {};
     const ignore = $('ignore').value.split(',').map(s => s.trim()).filter(Boolean);
     const input = {
@@ -196,15 +212,15 @@
     const out = JSON.parse(globalThis.tapePlayground.replay(JSON.stringify(input)));
     if (out.error) { setStatus('Not sent', 'fail'); showError(out.error); return; }
     headers = out.headers || {};
-    $('headers').textContent = `HTTP ${out.status}\n` + Object.keys(headers).sort().map(k => `${k}: ${headers[k].join(', ')}`).join('\n');
-    $('report').textContent = out.report_text;
+    showCode('headers', `HTTP ${out.status}\n` + Object.keys(headers).sort().map(k => `${k}: ${headers[k].join(', ')}`).join('\n'));
+    showCode('report', out.report_text.replace(/\n+$/, ''));
     const miss = out.report.missing && out.report.missing[0];
     const streamed = (headers['Content-Type'] || [''])[0].startsWith('text/event-stream');
     if (miss) {
       setStatus(`HTTP ${out.status}: no tape matches ${miss.method} ${miss.path}. Tape fails loudly instead of calling the provider.`, 'fail');
       if (miss.nearest) {
-        $('nearest').textContent = `Nearest tape: ${miss.nearest}. Lines starting with - are in the tape, + in your request.`;
-        renderDiff(miss.diff);
+        $('nearest').textContent = `nearest tape: ${miss.nearest}`;
+        showCode('diff', miss.diff.replace(/\n+$/, ''));
         $('diff-wrap').hidden = false;
       }
     } else if (out.status) {
@@ -216,17 +232,14 @@
     for (const [i, c] of out.chunks.entries()) {
       await sleep(Math.min(c.wait_ms, maxWaitMs));
       if (id !== runId) return;
-      const li = document.createElement('li');
-      const meta = document.createElement('div');
-      meta.className = 'chunk-meta meta';
-      const left = document.createElement('span');
-      left.textContent = `chunk ${i + 1}`;
-      const right = document.createElement('span');
-      right.textContent = `+${c.wait_ms.toFixed(1)} ms, ${new TextEncoder().encode(c.data).length} bytes`;
-      meta.append(left, right);
-      const pre = document.createElement('pre');
-      pre.textContent = visible(c.data);
-      li.append(meta, pre);
+      const caption = make('figcaption', '');
+      caption.append(make('span', '', `chunk ${i + 1}`), make('span', 'chunk-wait', `+${c.wait_ms.toFixed(1)} ms, ${new TextEncoder().encode(c.data).length} bytes`));
+      const pre = make('pre', '');
+      pre.append(make('code', '', visible(c.data).replace(/\n$/, '')));
+      const block = make('figure', 'block');
+      block.append(caption, pre);
+      const li = make('li', '');
+      li.append(block);
       $('chunks').append(li);
       if (!miss) {
         answer += streamed ? deltas(c.data) : deltas('data: ' + c.data.trim());
@@ -248,13 +261,12 @@
     const list = JSON.parse(globalThis.tapePlayground.tapes());
     if (!Array.isArray(list)) { $('tapes').textContent = list.error; return; }
     $('tapes').replaceChildren(...list.map(t => {
-      const d = document.createElement('details');
-      const s = document.createElement('summary');
-      s.textContent = `${t.name}.json: ${t.method} ${t.path}, ${t.streamed ? t.chunks + ' chunks' : 'not streamed'}`;
-      const pre = document.createElement('pre');
-      pre.className = 'out';
-      pre.textContent = t.file;
-      d.append(s, pre);
+      const d = make('details', '');
+      const block = make('figure', 'block');
+      const pre = make('pre', 'json', t.file);
+      block.append(make('figcaption', '', `${t.name}.json`), pre);
+      d.append(make('summary', '', `${t.name}.json: ${t.method} ${t.path}, ${t.streamed ? t.chunks + ' chunks' : 'not streamed'}`), block);
+      ink.json(pre);
       return d;
     }));
   };

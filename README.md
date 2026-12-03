@@ -186,12 +186,16 @@ tape, never a live provider call. Nothing typed leaves the browser tab. `make e2
 and drives the default example and an edited request with Playwright on a desktop and a phone
 viewport; the release workflow runs the same tests against the deployed site.
 
-The site is black and white: dark by default, with a button that switches to light and remembers
-the choice. States are shown by a shape and a word rather than a colour. The stylesheet
-(`site/ink.css`, kept unedited) and its fonts are served from the site itself, with no CDN; the
-fonts are under the SIL Open Font License ([`site/fonts/OFL.txt`](site/fonts/OFL.txt)), and
-Tape's own rules live in `site/tape.css`. A Playwright test reads every computed colour on each
-page, in both themes, and fails on any colour with a hue.
+The site is black and white: dark by default, with an icon button (a sun, or a moon in light)
+that switches to light and remembers the choice. States are shown by a shape and a word rather
+than a colour. Code, diffs, stream chunks and reports are shown in framed blocks with a copy
+button, the tapes as folding JSON trees, and the benchmark as a sortable table. The stylesheet
+and its behaviour script (`site/ink.css` and `site/ink.js`, kept unedited) and the fonts are
+served from the site itself, with no CDN; the fonts are under the SIL Open Font License
+([`site/fonts/OFL.txt`](site/fonts/OFL.txt)), and Tape's own rules live in `site/tape.css`.
+Playwright tests read every computed colour on each page, in both themes, and fail on any
+colour with a hue; others measure edges and gaps at 375, 768 and 1440 px and fail when a heading,
+block or the theme icon leaves the page's left or right edge, or a gap leaves the spacing scale.
 
 ## Design decisions and tradeoffs
 

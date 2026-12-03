@@ -18,10 +18,10 @@
     <a class="brand" href="./">Tape</a>
     <nav aria-label="Site">
       <a href="playground">Playground</a>
-      <a href="https://github.com/issamYahiaoui/llm-replay-proxy" data-keep>GitHub</a>
       <a href="https://agent-stack.mr-issam-yahiaoui.workers.dev" data-keep>All projects</a>
+      <a href="https://github.com/issamYahiaoui/llm-replay-proxy" data-keep>GitHub</a>
     </nav>
-    <button class="theme" id="theme" type="button">Light</button>
+    <button class="theme" type="button" aria-label="Light theme"></button>
   </div>
 </header>
 
@@ -38,29 +38,57 @@
   </section>
 
   <section aria-labelledby="demo">
-    <div class="section-head"><h2 id="demo">Demo</h2></div>
-    <img class="media" src="demo.gif" alt="Terminal: Tape records a streamed chat completion from a fake LLM, replays it with no network or key, and fails a changed request with a diff.">
+    <div class="section-head">
+      <h2 id="demo">Demo</h2>
+      <p class="muted">Record a streamed chat completion, replay it with no network and no key, then change the prompt and watch the replay fail with a diff.</p>
+    </div>
+    <img class="media" src="demo.gif" width="1200" height="640" alt="Terminal: Tape records a streamed chat completion from a fake LLM, replays it with no network or key, and fails a changed request with a diff.">
   </section>
 
   <section aria-labelledby="walkthrough">
-    <div class="section-head"><h2 id="walkthrough">Walkthrough</h2></div>
+    <div class="section-head">
+      <h2 id="walkthrough">Walkthrough</h2>
+      <p class="muted">The main use case end to end, with captions: record, check that no secret reached the tape, replay, fail on a changed request, read the report.</p>
+    </div>
     <video class="media" src="walkthrough.mp4" controls preload="metadata" poster="demo.png"></video>
   </section>
 
   <section aria-labelledby="quickstart">
     <div class="section-head">
       <h2 id="quickstart">Quickstart</h2>
+      <p class="muted">Install the binary, record once with a real key, then replay in tests with none.</p>
     </div>
-<pre class="out"><code>go install github.com/issamYahiaoui/llm-replay-proxy/cmd/tape@latest
+    <div class="stack">
+      <figure class="block">
+        <figcaption>shell</figcaption>
+        <pre><code data-lang="sh">go install github.com/issamYahiaoui/llm-replay-proxy/cmd/tape@latest
 tape serve --mode record --upstream https://api.openai.com   # once, with a real key
 tape serve --mode replay                                     # in tests, no key
 tape serve --mode record-missing --upstream https://api.openai.com  # add one test, record only its calls</code></pre>
-    <p class="muted" style="margin-top:var(--space-12)">Point your SDK's base URL at <code>http://127.0.0.1:8787/v1</code> (OpenAI) or <code>http://127.0.0.1:8787</code> (Anthropic).</p>
+      </figure>
+      <div class="prose">
+        <p>Point your SDK's base URL at <code>http://127.0.0.1:8787/v1</code> (OpenAI) or <code>http://127.0.0.1:8787</code> (Anthropic). An unmatched request in replay fails with a diff against the nearest tape instead of reaching the provider.</p>
+      </div>
+    </div>
   </section>
 
   <section aria-labelledby="numbers-head">
-    <div class="section-head"><h2 id="numbers-head">By the numbers</h2></div>
-    <div id="numbers"><p class="muted">Loading <a href="results.json">results.json</a>…</p></div>
+    <div class="section-head">
+      <h2 id="numbers-head">By the numbers</h2>
+      <p class="muted" id="numbers-intro">Tape's own overhead, measured against a fake LLM with a fixed delay, from the committed <a href="results.json">results.json</a>.</p>
+    </div>
+    <div class="stack" id="numbers">
+      <figure class="block">
+        <figcaption>bench/results.json</figcaption>
+        <div class="scroll">
+          <table class="data" id="numbers-table">
+            <thead><tr><th>What</th><th class="num">p50</th><th class="num">p95</th></tr></thead>
+            <tbody><tr><td colspan="3" class="muted">Loading the benchmark…</td></tr></tbody>
+          </table>
+        </div>
+      </figure>
+      <p class="meta" id="numbers-meta"></p>
+    </div>
   </section>
 </main>
 
@@ -70,17 +98,35 @@ tape serve --mode record-missing --upstream https://api.openai.com  # add one te
     <span>MIT licensed</span>
   </div>
 </footer>
+<script src="ink.js"></script>
 <script>
   // Renders the benchmark rows from the committed results, so the site shows
   // the same numbers as the README.
-  fetch('results.json').then(r => r.json()).then(b => {
+  (() => {
+    const table = document.getElementById('numbers-table');
+    const cell = (text, className, value) => {
+      const td = document.createElement('td');
+      td.textContent = text;
+      if (className) td.className = className;
+      if (value !== undefined) td.dataset.value = String(value);
+      return td;
+    };
     const fmt = v => v >= 1000 ? (v / 1000).toFixed(2) + ' ms' : Math.round(v) + ' µs';
-    const rows = b.metrics.map(m => `<tr><td>${m.description}</td><td>p50 ${fmt(m.p50)}, p95 ${fmt(m.p95)}</td></tr>`).join('');
-    const rps = Math.round(b.replay_throughput.requests_per_second).toLocaleString('en');
-    document.getElementById('numbers').innerHTML =
-      `<div class="scroll"><table><tr><th>What</th><th>Number</th></tr>${rows}<tr><td>Replay throughput, one client</td><td>${rps} streamed responses/s</td></tr></table></div>` +
-      `<p class="meta" style="margin-top:var(--space-12)">${b.runs} runs after ${b.warmup} warm-up, ${b.machine}, commit ${b.commit}, ${b.date.slice(0, 10)}.</p>`;
-  }).catch(() => { document.getElementById('numbers').textContent = 'No benchmark results in this build.'; });
+    fetch('results.json').then(r => r.json()).then(b => {
+      const rows = b.metrics.map(m => {
+        const tr = document.createElement('tr');
+        tr.append(cell(m.description), cell(fmt(m.p50), 'num', m.p50), cell(fmt(m.p95), 'num', m.p95));
+        return tr;
+      });
+      table.tBodies[0].replaceChildren(...rows);
+      ink.table(table);
+      const rps = Math.round(b.replay_throughput.requests_per_second).toLocaleString('en');
+      document.getElementById('numbers-meta').textContent =
+        `Replay throughput, one client: ${rps} streamed responses/s. ${b.runs} runs after ${b.warmup} warm-up, ${b.machine}, commit ${b.commit}, ${b.date.slice(0, 10)}.`;
+    }).catch(() => {
+      document.getElementById('numbers').replaceChildren(Object.assign(document.createElement('p'), { className: 'muted', textContent: 'No benchmark results in this build.' }));
+    });
+  })();
 </script>
 </body>
 </html>

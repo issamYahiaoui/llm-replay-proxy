@@ -13,7 +13,12 @@ test('the default example replays the stream chunk by chunk', async ({ page }) =
   await expect(page.locator('#answer')).toHaveText(
     'Tape records the stream once and replays every chunk exactly as it arrived.',
   );
-  await expect(page.locator('#tapes details')).toHaveCount(3);
+  await expect(page.locator('#tapes > details')).toHaveCount(3);
+  // Each chunk is a shared block; the tapes are folding JSON trees with a copy button.
+  await expect(page.locator('#chunks li > figure.block')).toHaveCount(16);
+  await expect(page.locator('#tapes .block .tree')).toHaveCount(3);
+  await expect(page.locator('#tapes .block .copy')).toHaveCount(3);
+  await expect(page.locator('#report').locator('xpath=ancestor::figure[contains(@class,"block")]').locator('.copy')).toHaveText('Copy');
   await expect(page.getByText('recorded tapes')).toBeVisible();
 });
 
@@ -23,8 +28,8 @@ test('an edited prompt misses with a diff against the nearest tape', async ({ pa
   await body.fill((await body.inputValue()).replace('What does Tape do?', 'Is Tape free?'));
   await body.press('Control+Enter');
   await expect(page.locator('#status')).toContainText('HTTP 404: no tape matches POST /v1/chat/completions');
-  await expect(page.locator('#diff .del')).toContainText('"content": "What does Tape do?"');
-  await expect(page.locator('#diff .add')).toContainText('"content": "Is Tape free?"');
+  await expect(page.locator('#diff .t-del')).toContainText('"content": "What does Tape do?"');
+  await expect(page.locator('#diff .t-add')).toContainText('"content": "Is Tape free?"');
   await expect(page.locator('#report')).toContainText('result: FAILED');
 });
 
