@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.5.0](https://github.com/issamYahiaoui/llm-replay-proxy/compare/v0.4.0...v0.5.0) (2026-12-03)
+
+### Features
+
+* **site:** black and white stylesheet, self-hosted fonts and a theme switch ([3e45b0a](https://github.com/issamYahiaoui/llm-replay-proxy/commit/3e45b0a2eb14663da079e3071f2af45ca597686d))
+
 ## [0.4.0](https://github.com/issamYahiaoui/llm-replay-proxy/compare/v0.3.0...v0.4.0) (2026-12-03)
 
 ### Features
