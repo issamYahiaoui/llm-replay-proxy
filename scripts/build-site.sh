@@ -4,7 +4,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p site/dist
 find site/dist -mindepth 1 -delete
-cp site/index.html site/404.html site/dist/
+cp site/index.html site/playground.html site/404.html site/dist/
+# The playground runs the real proxy compiled to WebAssembly.
+GOOS=js GOARCH=wasm CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o site/dist/tape.wasm ./cmd/playground
+cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" site/dist/
 cp assets/logo-light.svg assets/logo-dark.svg assets/banner-dark.svg site/dist/
 for f in assets/demo.gif assets/demo.png docs/walkthrough.mp4 bench/results.json bench/stats.json; do
   if [ -f "$f" ]; then cp "$f" site/dist/; fi
