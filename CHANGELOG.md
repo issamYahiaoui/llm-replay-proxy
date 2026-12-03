@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.4.0](https://github.com/issamYahiaoui/llm-replay-proxy/compare/v0.3.0...v0.4.0) (2026-12-03)
+
+### Features
+
+* browser playground page on the Cloudflare site ([57195a5](https://github.com/issamYahiaoui/llm-replay-proxy/commit/57195a5b59e8354a0d5ffb51799a03126f1bda9e))
+* in-memory tape store adapter ([a940e92](https://github.com/issamYahiaoui/llm-replay-proxy/commit/a940e924e39c8e7c227d412e4b4a3de345430114))
+* playground core replays bundled tapes through the real proxy and handler ([92fe887](https://github.com/issamYahiaoui/llm-replay-proxy/commit/92fe8878dc7971600888231618b07c1b08932c76))
+* WebAssembly entry point for the browser playground ([4e0cf25](https://github.com/issamYahiaoui/llm-replay-proxy/commit/4e0cf25651d7b0e683c855a68ca6dd8f7d48eaef))
+
+### Performance Improvements
+
+* stats regenerated with the playground ([5597161](https://github.com/issamYahiaoui/llm-replay-proxy/commit/55971614c569cff0c9c0a91a66c26f6e0de624bc))
+
 ## [0.3.0](https://github.com/issamYahiaoui/llm-replay-proxy/compare/v0.2.0...v0.3.0) (2026-12-02)
 
 ### Features
