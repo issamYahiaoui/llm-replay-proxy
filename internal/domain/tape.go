@@ -23,6 +23,9 @@ type Request struct {
 	Query   string
 	Headers http.Header
 	Body    []byte
+	// Scope is the tape scope (see ParseScope). It is not written into the
+	// tape file: a tape's scope is the subdirectory it is stored in.
+	Scope string
 }
 
 // Chunk is one read from an upstream response stream, with the time since the
