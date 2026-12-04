@@ -6,12 +6,12 @@ version="${2:?usage: smoke-site.sh <url> <version>}"
 url="${url%/}"
 echo "smoke testing $url (v$version)"
 # A new workers.dev route can answer 404 for a minute or two after the first
-# deploy, so wait up to 3 minutes for the page before checking it.
+# deploy, and the edge can serve the previous version for a few seconds after
+# an upload, so wait up to 3 minutes for the page of this version.
 page=""
 for attempt in $(seq 1 36); do
-  if page=$(curl -fsS "$url/" 2>/dev/null); then break; fi
-  echo "attempt $attempt: $url/ not ready yet"
-  page=""
+  if page=$(curl -fsS "$url/" 2>/dev/null) && grep -q "v$version" <<<"$page"; then break; fi
+  echo "attempt $attempt: $url/ not serving v$version yet"
   sleep 5
 done
 [ -n "$page" ] || { echo "$url/ did not answer 200 within 3 minutes"; exit 1; }
