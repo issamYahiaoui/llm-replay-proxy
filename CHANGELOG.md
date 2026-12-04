@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.1](https://github.com/issamYahiaoui/llm-replay-proxy/compare/v0.7.0...v0.7.1) (2026-12-04)
+
+### Bug Fixes
+
+* **ci:** wait for the deployed page to serve the new version before smoke testing ([8619c12](https://github.com/issamYahiaoui/llm-replay-proxy/commit/8619c12958cd9e3f88a768bd83bd334a3000ce6f))
+
 ## [0.7.0](https://github.com/issamYahiaoui/llm-replay-proxy/compare/v0.6.0...v0.7.0) (2026-12-04)
 
 ### Features
