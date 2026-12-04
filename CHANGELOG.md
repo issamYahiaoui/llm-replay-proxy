@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.7.0](https://github.com/issamYahiaoui/llm-replay-proxy/compare/v0.6.0...v0.7.0) (2026-12-04)
+
+### Features
+
+* **api:** select a tape scope with the X-Tape-Scope header ([3e6ddfa](https://github.com/issamYahiaoui/llm-replay-proxy/commit/3e6ddfa48b6183a74e634b1545a34f30fb1d3bb8))
+* **domain:** tape scopes in the match key, names and miss reports ([c4592bb](https://github.com/issamYahiaoui/llm-replay-proxy/commit/c4592bb43921e36f2009e71bb145f03f927b04e9))
+* **filestore:** store and load scoped tapes in subdirectories ([23b6fe3](https://github.com/issamYahiaoui/llm-replay-proxy/commit/23b6fe34878351d4001df6f13d22123403320920))
+
+### Bug Fixes
+
+* **site:** refresh shared stylesheet with stronger chip borders and select arrow ([e2bed18](https://github.com/issamYahiaoui/llm-replay-proxy/commit/e2bed1842b961960288feeb42c982c02cfee3e4a))
+
 ## [0.6.0](https://github.com/issamYahiaoui/llm-replay-proxy/compare/v0.5.0...v0.6.0) (2026-12-03)
 
 ### Features
