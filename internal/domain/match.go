@@ -38,10 +38,13 @@ func NewMatcher(ignoredFields []string) Matcher {
 }
 
 // Canonical returns a stable, human-readable text form of the parts of a
-// request that matter for matching: method, path, sorted query, and the body
-// with ignored fields removed and keys sorted.
+// request that matter for matching: the scope, method, path, sorted query, and
+// the body with ignored fields removed and keys sorted.
 func (m Matcher) Canonical(r Request) string {
 	var b strings.Builder
+	if r.Scope != "" {
+		fmt.Fprintf(&b, "scope %s\n", r.Scope)
+	}
 	fmt.Fprintf(&b, "%s %s\n", strings.ToUpper(r.Method), r.Path)
 	if q := canonicalQuery(r.Query); q != "" {
 		fmt.Fprintf(&b, "?%s\n", q)
@@ -50,19 +53,22 @@ func (m Matcher) Canonical(r Request) string {
 	return b.String()
 }
 
-// Fingerprint is a short hash of the canonical form.
+// Fingerprint is a short hash of the canonical form without the scope, so the
+// same request gets the same file stem in every scope.
 func (m Matcher) Fingerprint(r Request) string {
+	r.Scope = ""
 	sum := sha256.Sum256([]byte(m.Canonical(r)))
 	return hex.EncodeToString(sum[:4])
 }
 
-// TapeName is the file name stem for the n-th recording of a request.
+// TapeName is the name of the n-th recording of a request: its scope, if
+// any, then a file stem built from the method, path and fingerprint.
 func (m Matcher) TapeName(r Request, sequence int) string {
-	name := strings.ToLower(r.Method) + "-" + slug(r.Path) + "-" + m.Fingerprint(r)
+	stem := strings.ToLower(r.Method) + "-" + slug(r.Path) + "-" + m.Fingerprint(r)
 	if sequence > 1 {
-		name += "-" + strconv.Itoa(sequence)
+		stem += "-" + strconv.Itoa(sequence)
 	}
-	return name
+	return ScopedName(r.Scope, stem)
 }
 
 var nonSlug = regexp.MustCompile(`[^a-z0-9]+`)

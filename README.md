@@ -64,10 +64,10 @@ In GitHub Actions:
 <!-- STATS:START -->
 | What | Number | How it was measured |
 |---|---|---|
-| Go source | 3,150 lines in 28 files | `scc`, code lines in `cmd/ internal/ tools/`, tests excluded |
-| Go tests | 1,555 lines | `scc`, code lines in `*_test.go` |
+| Go source | 3,238 lines in 29 files | `scc`, code lines in `cmd/ internal/ tools/`, tests excluded |
+| Go tests | 1,694 lines | `scc`, code lines in `*_test.go` |
 | Examples | Python 14, TypeScript 19, Go 61 lines | `scc`, code lines in `examples/` |
-| Tests | 51 tests, 89.6% statement coverage, 5.8 s wall time | `go test -tags otel -coverpkg=./internal/... ./...` |
+| Tests | 56 tests, 89.9% statement coverage, 6.7 s wall time | `go test -tags otel -coverpkg=./internal/... ./...` |
 | Direct runtime dependencies | 0 in the default binary, 7 with `-tags otel` | modules imported by `./cmd/tape` and its packages (`go list -deps`) |
 | Binary size | 7.2 MB | `tape`, linux/amd64, go1.26.11, `-trimpath -ldflags "-s -w"` |
 | Overhead per request (passthrough) | p50 131 µs, p95 367 µs | `make bench`, 200 runs after 20 warm-up |
@@ -139,6 +139,18 @@ nearest tape: post-v1-chat-completions-1b0b8096
 +   "model": "gpt-demo-2",
 ```
 
+**Scopes.** Two tests that send the same request but expect different answers can each use
+their own scope: set the `X-Tape-Scope` header (for example `X-Tape-Scope: checkout/refund`) and
+Tape records into and replays from that subdirectory of the tape directory. The header is
+removed before matching, forwarding and recording. A scoped request matches only tapes in its
+own scope, with no fallback to the top level or to another scope, and a miss names the scope and
+shows it in the diff. A scope is one or more names of letters, digits, `.`, `_` and `-` joined
+by `/`; anything else gets a 400. Most SDKs accept default headers when the client is built:
+
+```python
+client = OpenAI(base_url="http://127.0.0.1:8787/v1", default_headers={"X-Tape-Scope": "test_refund"})
+```
+
 **Secrets.** `Authorization`, `X-Api-Key` and the other key headers are dropped, key query
 parameters are redacted, and their values plus anything shaped like a provider key are removed
 from bodies and chunks. Scrubbing cannot be turned off. Tests seed keys and grep every tape.
@@ -208,6 +220,9 @@ block or the theme icon leaves the page's left or right edge, or a gap leaves th
   upstream not to gzip, so a compressed response is not what gets replayed.
 - **Loud misses.** No fallback to the live API and no fuzzy match: a changed prompt fails with a
   diff. ([ADR 0003](docs/adr/0003-request-matching-and-loud-misses.md))
+- **Scopes by header, not by test name.** A test picks its tape subdirectory with
+  `X-Tape-Scope`; the proxy cannot see which test is running, and a header needs no extra
+  process or URL change. Scopes never fall back to each other. ([ADR 0008](docs/adr/0008-tape-scopes-as-subdirectories.md))
 - **No third-party Go modules by default.** The default binary links only the standard library;
   logs use `log/slog`. OpenTelemetry lives behind the `otel` build tag, and CI checks that the
   default binary stays dependency-free. ([ADR 0001](docs/adr/0001-single-go-binary-ports-and-adapters.md), [ADR 0006](docs/adr/0006-opentelemetry-behind-a-build-tag.md))

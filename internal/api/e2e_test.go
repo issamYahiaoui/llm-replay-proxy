@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -264,4 +265,70 @@ func tapeFiles(t *testing.T, dir string) map[string]string {
 		out[e.Name()] = string(data)
 	}
 	return out
+}
+
+// TestScopesReplayTheirOwnAnswers is the acceptance check for X-Tape-Scope:
+// two scopes record different answers to the same request, and each replays
+// its own. The header never reaches the upstream or a tape.
+func TestScopesReplayTheirOwnAnswers(t *testing.T) {
+	var calls atomic.Int32
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get(domain.ScopeHeader) != "" {
+			t.Errorf("scope header forwarded upstream")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"answer":`+strconv.Itoa(int(calls.Add(1)))+`}`)
+	}))
+	defer up.Close()
+	dir := t.TempDir()
+	const body = `{"model":"m","messages":[{"role":"user","content":"same"}]}`
+
+	rec := startProxy(t, application.ModeRecord, dir, up.URL, nil)
+	for _, scope := range []string{"test_a", "suite/test_b"} {
+		resp := postScoped(t, rec.URL, scope, body)
+		_ = readChunks(t, resp)
+	}
+	for _, f := range []string{"test_a", filepath.Join("suite", "test_b")} {
+		files, _ := filepath.Glob(filepath.Join(dir, f, "*.json"))
+		if len(files) != 1 {
+			t.Fatalf("scope %s: %d tapes", f, len(files))
+		}
+		data, _ := os.ReadFile(files[0])
+		if strings.Contains(strings.ToLower(string(data)), "x-tape-scope") {
+			t.Errorf("scope header recorded in %s", files[0])
+		}
+	}
+
+	rep := startProxy(t, application.ModeReplay, dir, "", nil)
+	for scope, want := range map[string]string{"test_a": `{"answer":1}`, "suite/test_b": `{"answer":2}`} {
+		got := strings.Join(readChunks(t, postScoped(t, rep.URL, scope, body)), "")
+		if got != want {
+			t.Errorf("scope %s replayed %s, want %s", scope, got, want)
+		}
+	}
+
+	// Another scope does not fall back to a neighbour's tape.
+	miss := postScoped(t, rep.URL, "test_c", body)
+	msg := strings.Join(readChunks(t, miss), "")
+	if miss.StatusCode != http.StatusNotFound || !strings.Contains(msg, `in scope \"test_c\"`) || !strings.Contains(msg, `+ scope test_c`) {
+		t.Fatalf("miss: %d %s", miss.StatusCode, msg)
+	}
+
+	bad := postScoped(t, rep.URL, "../up", body)
+	_ = bad.Body.Close()
+	if bad.StatusCode != http.StatusBadRequest {
+		t.Fatalf("invalid scope: status %d", bad.StatusCode)
+	}
+}
+
+func postScoped(t *testing.T, url, scope, body string) *http.Response {
+	t.Helper()
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, url+"/v1/chat/completions", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(domain.ScopeHeader, scope)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp
 }

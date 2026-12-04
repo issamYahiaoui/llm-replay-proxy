@@ -62,12 +62,23 @@ func (h *Handler) serveProxy(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusRequestEntityTooLarge, "tape_bad_request", err.Error())
 		return
 	}
+	scope, err := domain.ParseScope(r.Header.Get(domain.ScopeHeader))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "tape_bad_scope", err.Error())
+		return
+	}
+	headers := r.Header.Clone()
+	headers.Del(domain.ScopeHeader)
 	req := domain.Request{
 		Method:  r.Method,
 		Path:    r.URL.Path,
 		Query:   r.URL.RawQuery,
-		Headers: r.Header.Clone(),
+		Headers: headers,
 		Body:    body,
+		Scope:   scope,
+	}
+	if scope != "" {
+		log = log.With("scope", scope)
 	}
 	sink := &responseSink{w: w}
 	ctx, call := h.proxy.Begin(r.Context(), req)

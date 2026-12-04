@@ -10,6 +10,7 @@ import (
 type Miss struct {
 	Method  string `json:"method"`
 	Path    string `json:"path"`
+	Scope   string `json:"scope,omitempty"`
 	Nearest string `json:"nearest,omitempty"`
 	Diff    string `json:"diff,omitempty"`
 }
@@ -44,6 +45,9 @@ func (r Report) Text() string {
 	fmt.Fprintf(&b, "  missing   %d\n", len(r.Missing))
 	for _, m := range r.Missing {
 		fmt.Fprintf(&b, "    %s %s", m.Method, m.Path)
+		if m.Scope != "" {
+			fmt.Fprintf(&b, "  [scope %s]", m.Scope)
+		}
 		if m.Nearest != "" {
 			fmt.Fprintf(&b, "  (nearest: %s)", m.Nearest)
 		}

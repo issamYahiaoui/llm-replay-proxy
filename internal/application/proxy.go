@@ -49,6 +49,9 @@ type NoTapeError struct {
 
 func (e *NoTapeError) Error() string {
 	msg := fmt.Sprintf("no tape matches %s %s", e.Miss.Method, e.Miss.Path)
+	if e.Miss.Scope != "" {
+		msg += fmt.Sprintf(" in scope %q", e.Miss.Scope)
+	}
 	if e.Miss.Nearest == "" {
 		return msg + " (no tapes loaded)"
 	}
@@ -244,7 +247,7 @@ func (p *Proxy) take(key string) (domain.Tape, bool) {
 func (p *Proxy) miss(req domain.Request, key string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	m := domain.Miss{Method: req.Method, Path: req.Path}
+	m := domain.Miss{Method: req.Method, Path: req.Path, Scope: req.Scope}
 	if i := domain.Nearest(key, p.canonical); i >= 0 {
 		nearest := p.index[p.canonical[i]][0]
 		m.Nearest = nearest.Name
@@ -312,7 +315,7 @@ func (p *Proxy) relayChunks(body io.Reader, sink ResponseSink, last time.Time) (
 
 func (p *Proxy) save(ctx context.Context, t domain.Tape) error {
 	t = p.scrubber.Tape(t)
-	fp := p.matcher.Fingerprint(t.Request)
+	fp := domain.ScopedName(t.Request.Scope, p.matcher.Fingerprint(t.Request))
 	p.mu.Lock()
 	// Skip names already on disk: a tape loaded in record-missing mode may
 	// have been named under another --ignore setting. Never overwrite it.

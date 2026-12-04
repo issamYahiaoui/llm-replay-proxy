@@ -14,8 +14,6 @@ main > * + section { margin-top: var(--space-88); }
 .media { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius-tile); background: var(--fill); }
 /* Running text in a framed note starts 16px in, like every block. */
 .note { padding: var(--space-16); }
-/* Controls need a 3:1 border against the page; ink.css's chip border is decorative. */
-.chip { border-color: var(--line-strong); }
 
 /* Groups: the gap inside a group is smaller than the gap between groups. */
 .group { display: grid; gap: var(--space-12); align-content: start; }
