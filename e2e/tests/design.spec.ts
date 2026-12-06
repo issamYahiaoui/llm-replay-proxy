@@ -29,9 +29,12 @@ async function paintedColours(page: Page): Promise<string[]> {
   });
 }
 
+// The design system's one accent (violet: primary button, current nav item, focus ring) is the only hue allowed.
+const ACCENT = new Set(['167,139,250', '196,181,253', '109,40,217', '91,33,182']);
+
 const hasHue = (colour: string) => {
   const [r, g, b] = colour.replace(/^rgba?\(|\)$/g, '').split(/[ ,/]+/).map(Number);
-  return !(r === g && g === b);
+  return !(r === g && g === b) && !ACCENT.has(`${r},${g},${b}`);
 };
 
 for (const { name, path } of pages) {
