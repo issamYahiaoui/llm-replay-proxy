@@ -198,7 +198,7 @@ tape, never a live provider call. Nothing typed leaves the browser tab. `make e2
 and drives the default example and an edited request with Playwright on a desktop and a phone
 viewport; the release workflow runs the same tests against the deployed site.
 
-The site is black and white: dark by default, with an icon button (a sun, or a moon in light)
+The site is black and white, with one violet accent on the primary button, the current nav item and the focus ring: dark by default, with an icon button (a sun, or a moon in light)
 that switches to light and remembers the choice. States are shown by a shape and a word rather
 than a colour. Code, diffs, stream chunks and reports are shown in framed blocks with a copy
 button, the tapes as folding JSON trees, and the benchmark as a sortable table. The stylesheet
