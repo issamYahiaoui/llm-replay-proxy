@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.2](https://github.com/issamYahiaoui/llm-replay-proxy/compare/v0.7.1...v0.7.2) (2026-12-06)
+
+### Bug Fixes
+
+* take the shared stylesheet with the violet accent ([c3bf205](https://github.com/issamYahiaoui/llm-replay-proxy/commit/c3bf2057290b19e4901319298ee1eccccb4992b2))
+
 ## [0.7.1](https://github.com/issamYahiaoui/llm-replay-proxy/compare/v0.7.0...v0.7.1) (2026-12-04)
 
 ### Bug Fixes
