@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/issamYahiaoui/llm-replay-proxy/compare/v0.7.2...v0.8.0) (2026-12-07)
+
+### Features
+
+* --route sends path prefixes to their own upstreams ([435b2ff](https://github.com/issamYahiaoui/llm-replay-proxy/commit/435b2ffd6d477903ed91a669aa71dfbf892e8fc5))
+* route type and a route field on tapes ([4131155](https://github.com/issamYahiaoui/llm-replay-proxy/commit/4131155ffcbf002ab8890528d2f4d1d48db3215f))
+
 ## [0.7.2](https://github.com/issamYahiaoui/llm-replay-proxy/compare/v0.7.1...v0.7.2) (2026-12-06)
 
 ### Bug Fixes
