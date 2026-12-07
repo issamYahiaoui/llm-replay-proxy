@@ -57,3 +57,35 @@ func (h *HTTP) Send(ctx context.Context, r domain.Request) (*application.Upstrea
 	}
 	return &application.UpstreamResponse{Status: resp.StatusCode, Headers: resp.Header, Body: resp.Body}, nil
 }
+
+// Router sends each request to the upstream of its route. The proxy sets
+// Request.Route; the router removes that prefix from the path before
+// forwarding, so /anthropic/v1/messages reaches the Anthropic base URL as
+// /v1/messages.
+type Router struct {
+	routes    domain.Routes
+	upstreams map[string]*HTTP
+}
+
+// NewRouter builds one HTTP upstream per route.
+func NewRouter(routes domain.Routes) (*Router, error) {
+	r := &Router{routes: routes, upstreams: make(map[string]*HTTP, len(routes))}
+	for _, rt := range routes {
+		up, err := New(rt.Upstream)
+		if err != nil {
+			return nil, err
+		}
+		r.upstreams[rt.Prefix] = up
+	}
+	return r, nil
+}
+
+// Send forwards r to the upstream of r.Route.
+func (r *Router) Send(ctx context.Context, req domain.Request) (*application.UpstreamResponse, error) {
+	up, ok := r.upstreams[req.Route]
+	if !ok {
+		return nil, fmt.Errorf("no upstream for route %q", req.Route)
+	}
+	req.Path = domain.Route{Prefix: req.Route}.Strip(req.Path)
+	return up.Send(ctx, req)
+}

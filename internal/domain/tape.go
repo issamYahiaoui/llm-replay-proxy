@@ -26,6 +26,10 @@ type Request struct {
 	// Scope is the tape scope (see ParseScope). It is not written into the
 	// tape file: a tape's scope is the subdirectory it is stored in.
 	Scope string
+	// Route is the prefix of the route that sent the request upstream (see
+	// Route). It is written to the tape but not used for matching: the
+	// prefix is already part of Path.
+	Route string
 }
 
 // Chunk is one read from an upstream response stream, with the time since the
@@ -78,6 +82,7 @@ type tapeFile struct {
 
 type requestFile struct {
 	Method     string          `json:"method"`
+	Route      string          `json:"route,omitempty"`
 	Path       string          `json:"path"`
 	Query      string          `json:"query,omitempty"`
 	Headers    http.Header     `json:"headers,omitempty"`
@@ -142,7 +147,7 @@ func Decode(name string, data []byte) (Tape, error) {
 }
 
 func encodeRequest(r Request) requestFile {
-	f := requestFile{Method: r.Method, Path: r.Path, Query: r.Query, Headers: r.Headers}
+	f := requestFile{Method: r.Method, Route: r.Route, Path: r.Path, Query: r.Query, Headers: r.Headers}
 	switch {
 	case len(r.Body) == 0:
 	case json.Valid(r.Body):
@@ -156,7 +161,7 @@ func encodeRequest(r Request) requestFile {
 }
 
 func decodeRequest(f requestFile) (Request, error) {
-	r := Request{Method: f.Method, Path: f.Path, Query: f.Query, Headers: f.Headers}
+	r := Request{Method: f.Method, Route: f.Route, Path: f.Path, Query: f.Query, Headers: f.Headers}
 	switch {
 	case len(f.Body) > 0:
 		r.Body = []byte(f.Body)

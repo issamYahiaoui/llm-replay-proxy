@@ -58,6 +58,17 @@ func (e *NoTapeError) Error() string {
 	return fmt.Sprintf("%s\nnearest tape: %s\n--- tape\n+++ request\n%s", msg, e.Miss.Nearest, e.Miss.Diff)
 }
 
+// NoRouteError is returned when a request must go upstream but its path
+// matches no route and there is no default upstream.
+type NoRouteError struct {
+	Path     string
+	Prefixes []string
+}
+
+func (e *NoRouteError) Error() string {
+	return fmt.Sprintf("no route for %s: routes are %s", e.Path, strings.Join(e.Prefixes, ", "))
+}
+
 // UpstreamError wraps a failure to reach the upstream provider.
 type UpstreamError struct{ Err error }
 
@@ -66,8 +77,12 @@ func (e *UpstreamError) Unwrap() error { return e.Err }
 
 // Config wires a Proxy.
 type Config struct {
-	Mode          Mode
-	Upstream      Upstream
+	Mode     Mode
+	Upstream Upstream
+	// Routes, when set, picks the upstream for each forwarded request by path
+	// prefix and records the route on the tape. The Upstream adapter receives
+	// the request with Route set and sends it accordingly.
+	Routes        domain.Routes
 	Store         TapeStore
 	IgnoredFields []string
 	SecretHeaders []string
@@ -258,6 +273,13 @@ func (p *Proxy) miss(req domain.Request, key string) error {
 }
 
 func (p *Proxy) forward(ctx context.Context, req domain.Request, sink ResponseSink, record bool) error {
+	if p.cfg.Routes != nil {
+		route, ok := p.cfg.Routes.Match(req.Path)
+		if !ok {
+			return &NoRouteError{Path: req.Path, Prefixes: p.cfg.Routes.Prefixes()}
+		}
+		req.Route = route.Prefix
+	}
 	start := p.cfg.Clock.Now()
 	resp, err := p.cfg.Upstream.Send(ctx, req)
 	if err != nil {

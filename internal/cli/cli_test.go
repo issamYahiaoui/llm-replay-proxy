@@ -43,6 +43,33 @@ func TestParseServeDefaultsAndEnv(t *testing.T) {
 	}
 }
 
+func TestParseServeRoutes(t *testing.T) {
+	cfg, err := ParseServe([]string{"--mode", "record", "--route", "/anthropic=https://api.anthropic.com", "--route", "/openai=https://api.openai.com"}, fakeEnv(nil), io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(cfg.Routes.Prefixes(), ","); got != "/anthropic,/openai" {
+		t.Fatalf("routes without --upstream: %s", got)
+	}
+	cfg, err = ParseServe([]string{"--mode", "record"}, fakeEnv(map[string]string{
+		"TAPE_ROUTES": "/anthropic=https://api.anthropic.com", "TAPE_UPSTREAM": "https://api.openai.com",
+	}), io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(cfg.Routes.Prefixes(), ","); got != "(default),/anthropic" {
+		t.Fatalf("routes from env: %s", got)
+	}
+	// A --route flag replaces TAPE_ROUTES, as every flag replaces its variable.
+	cfg, err = ParseServe([]string{"--route", "/b=https://b.example"}, fakeEnv(map[string]string{"TAPE_ROUTES": "/a=https://a.example"}), io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(cfg.Routes.Prefixes(), ","); got != "/b" {
+		t.Fatalf("flag over env: %s", got)
+	}
+}
+
 func TestParseServeRejectsBadConfig(t *testing.T) {
 	cases := [][]string{
 		{"--mode", "record"},
@@ -52,6 +79,9 @@ func TestParseServeRejectsBadConfig(t *testing.T) {
 		{"--tapes", " "},
 		{"--log", "xml"},
 		{"extra"},
+		{"--mode", "record", "--route", "anthropic=https://api.anthropic.com"},
+		{"--route", "/a=https://x", "--route", "/a=https://y"},
+		{"--route", "/a=not-a-url"},
 	}
 	for _, args := range cases {
 		if _, err := ParseServe(args, fakeEnv(nil), io.Discard); err == nil {

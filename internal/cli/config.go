@@ -16,9 +16,11 @@ import (
 
 // Config is the validated serve configuration.
 type Config struct {
-	Mode          application.Mode
-	Listen        string
-	Upstream      string
+	Mode     application.Mode
+	Listen   string
+	Upstream string
+	// Routes holds every --route plus --upstream as the default route.
+	Routes        domain.Routes
 	Dir           string
 	Timing        domain.Timing
 	IgnoredFields []string
@@ -41,7 +43,9 @@ func ParseServe(args []string, getenv func(string) string, stderr io.Writer) (Co
 	fs.SetOutput(stderr)
 	mode := fs.String("mode", env(getenv, "MODE", "replay"), "replay, record, record-missing or passthrough (TAPE_MODE)")
 	listen := fs.String("listen", env(getenv, "LISTEN", "127.0.0.1:8787"), "address to listen on (TAPE_LISTEN)")
-	upstream := fs.String("upstream", env(getenv, "UPSTREAM", ""), "upstream base URL, e.g. https://api.openai.com (TAPE_UPSTREAM)")
+	upstream := fs.String("upstream", env(getenv, "UPSTREAM", ""), "default upstream base URL, e.g. https://api.openai.com (TAPE_UPSTREAM)")
+	routes := routeList{specs: splitList(env(getenv, "ROUTES", ""))}
+	fs.Var(&routes, "route", "PREFIX=URL: send paths under PREFIX to URL, prefix removed; repeatable (TAPE_ROUTES, comma-separated)")
 	dir := fs.String("tapes", env(getenv, "TAPES", "tapes"), "tape directory (TAPE_TAPES)")
 	timing := fs.String("timing", env(getenv, "TIMING", "instant"), "replay timing: instant, original or scaled:<factor> (TAPE_TIMING)")
 	ignore := fs.String("ignore", env(getenv, "IGNORE", strings.Join(domain.DefaultIgnoredFields, ",")), "comma-separated request body fields left out of matching (TAPE_IGNORE)")
@@ -54,7 +58,57 @@ func ParseServe(args []string, getenv func(string) string, stderr io.Writer) (Co
 	if fs.NArg() > 0 {
 		return Config{}, fmt.Errorf("unexpected arguments: %v", fs.Args())
 	}
-	return validate(*mode, *listen, *upstream, *dir, *timing, *ignore, *secrets, *report, *logFormat)
+	cfg, err := validate(*mode, *listen, *upstream, *dir, *timing, *ignore, *secrets, *report, *logFormat)
+	if err != nil {
+		return Config{}, err
+	}
+	if cfg.Routes, err = buildRoutes(routes.specs, *upstream); err != nil {
+		return Config{}, err
+	}
+	if cfg.Mode.UsesUpstream() && len(cfg.Routes) == 0 {
+		return Config{}, fmt.Errorf("mode %s needs --upstream or --route (or TAPE_UPSTREAM, TAPE_ROUTES)", cfg.Mode)
+	}
+	return cfg, nil
+}
+
+// routeList collects repeated --route flags. The first flag replaces the
+// TAPE_ROUTES default instead of adding to it, like any other flag.
+type routeList struct {
+	specs []string
+	set   bool
+}
+
+func (r *routeList) String() string {
+	if r == nil {
+		return ""
+	}
+	return strings.Join(r.specs, ",")
+}
+
+func (r *routeList) Set(v string) error {
+	if !r.set {
+		r.specs, r.set = nil, true
+	}
+	r.specs = append(r.specs, v)
+	return nil
+}
+
+func buildRoutes(specs []string, upstream string) (domain.Routes, error) {
+	var routes []domain.Route
+	for _, s := range specs {
+		r, err := domain.ParseRoute(s)
+		if err != nil {
+			return nil, err
+		}
+		routes = append(routes, r)
+	}
+	if upstream != "" {
+		routes = append(routes, domain.Route{Upstream: upstream})
+	}
+	if len(routes) == 0 {
+		return nil, nil
+	}
+	return domain.NewRoutes(routes...)
 }
 
 func validate(mode, listen, upstream, dir, timing, ignore, secrets, report, logFormat string) (Config, error) {
@@ -65,9 +119,6 @@ func validate(mode, listen, upstream, dir, timing, ignore, secrets, report, logF
 	t, err := domain.ParseTiming(timing)
 	if err != nil {
 		return Config{}, err
-	}
-	if m.UsesUpstream() && upstream == "" {
-		return Config{}, fmt.Errorf("mode %s needs --upstream (or TAPE_UPSTREAM)", m)
 	}
 	if strings.TrimSpace(dir) == "" {
 		return Config{}, errors.New("--tapes must not be empty")

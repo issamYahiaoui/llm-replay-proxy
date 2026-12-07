@@ -64,10 +64,10 @@ In GitHub Actions:
 <!-- STATS:START -->
 | What | Number | How it was measured |
 |---|---|---|
-| Go source | 3,238 lines in 29 files | `scc`, code lines in `cmd/ internal/ tools/`, tests excluded |
-| Go tests | 1,694 lines | `scc`, code lines in `*_test.go` |
+| Go source | 3,448 lines in 30 files | `scc`, code lines in `cmd/ internal/ tools/`, tests excluded |
+| Go tests | 1,999 lines | `scc`, code lines in `*_test.go` |
 | Examples | Python 14, TypeScript 19, Go 61 lines | `scc`, code lines in `examples/` |
-| Tests | 56 tests, 89.9% statement coverage, 6.7 s wall time | `go test -tags otel -coverpkg=./internal/... ./...` |
+| Tests | 67 tests, 90.4% statement coverage, 6.7 s wall time | `go test -tags otel -coverpkg=./internal/... ./...` |
 | Direct runtime dependencies | 0 in the default binary, 7 with `-tags otel` | modules imported by `./cmd/tape` and its packages (`go list -deps`) |
 | Binary size | 7.2 MB | `tape`, linux/amd64, go1.26.11, `-trimpath -ldflags "-s -w"` |
 | Overhead per request (passthrough) | p50 131 µs, p95 367 µs | `make bench`, 200 runs after 20 warm-up |
@@ -151,6 +151,23 @@ by `/`; anything else gets a 400. Most SDKs accept default headers when the clie
 client = OpenAI(base_url="http://127.0.0.1:8787/v1", default_headers={"X-Tape-Scope": "test_refund"})
 ```
 
+**Several providers.** An app that calls OpenAI and Anthropic can use one proxy. Each
+`--route PREFIX=URL` sends paths under the prefix to that upstream with the prefix removed, and
+`--upstream`, if set, takes every other path:
+
+```sh
+tape serve --mode record \
+  --route /openai=https://api.openai.com \
+  --route /anthropic=https://api.anthropic.com
+```
+
+Point the OpenAI client at `http://127.0.0.1:8787/openai/v1` and the Anthropic client at
+`http://127.0.0.1:8787/anthropic`. Tapes keep the full path the client sent and record the route
+as `"route": "/anthropic"`, so replay needs no routes: the prefix is part of the match. The
+longest matching prefix wins and a prefix only matches whole path segments (`/openai` does not
+take `/openaix`). With no default upstream, a request outside every route gets a 404 with
+`tape_no_route` and is never forwarded.
+
 **Secrets.** `Authorization`, `X-Api-Key` and the other key headers are dropped, key query
 parameters are redacted, and their values plus anything shaped like a provider key are removed
 from bodies and chunks. Scrubbing cannot be turned off. Tests seed keys and grep every tape.
@@ -161,7 +178,8 @@ The same report is printed when the proxy stops, and `--report-file` writes it a
 | Flag | Env | Default |
 |---|---|---|
 | `--mode` | `TAPE_MODE` | `replay` (others: `record`, `record-missing`, `passthrough`) |
-| `--upstream` | `TAPE_UPSTREAM` | required in every mode except replay |
+| `--upstream` | `TAPE_UPSTREAM` | default upstream; replay needs none, other modes need it or a route |
+| `--route` | `TAPE_ROUTES` | none; `PREFIX=URL`, repeatable (comma-separated in the env) |
 | `--tapes` | `TAPE_TAPES` | `tapes` |
 | `--listen` | `TAPE_LISTEN` | `127.0.0.1:8787` |
 | `--timing` | `TAPE_TIMING` | `instant` |
@@ -223,6 +241,9 @@ block or the theme icon leaves the page's left or right edge, or a gap leaves th
 - **Scopes by header, not by test name.** A test picks its tape subdirectory with
   `X-Tape-Scope`; the proxy cannot see which test is running, and a header needs no extra
   process or URL change. Scopes never fall back to each other. ([ADR 0008](docs/adr/0008-tape-scopes-as-subdirectories.md))
+- **Routes by path prefix, not by header.** Every SDK lets the caller set a base URL, so
+  `--route /anthropic=…` needs only a base URL change. Tapes keep the prefixed path, so replay
+  needs no routes. ([ADR 0009](docs/adr/0009-several-upstreams-routed-by-path-prefix.md))
 - **No third-party Go modules by default.** The default binary links only the standard library;
   logs use `log/slog`. OpenTelemetry lives behind the `otel` build tag, and CI checks that the
   default binary stays dependency-free. ([ADR 0001](docs/adr/0001-single-go-binary-ports-and-adapters.md), [ADR 0006](docs/adr/0006-opentelemetry-behind-a-build-tag.md))
