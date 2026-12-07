@@ -85,6 +85,7 @@ func (h *Handler) serveProxy(w http.ResponseWriter, r *http.Request) {
 	err = h.proxy.Handle(ctx, req, sink)
 	call.End(err)
 	var noTape *application.NoTapeError
+	var noRoute *application.NoRouteError
 	var upErr *application.UpstreamError
 	switch {
 	case err == nil:
@@ -93,6 +94,9 @@ func (h *Handler) serveProxy(w http.ResponseWriter, r *http.Request) {
 		log.ErrorContext(ctx, "no tape", "nearest", noTape.Miss.Nearest, "diff", noTape.Miss.Diff)
 		// 404 rather than 5xx so provider SDKs fail at once instead of retrying.
 		writeError(w, http.StatusNotFound, "tape_no_match", err.Error())
+	case errors.As(err, &noRoute):
+		log.ErrorContext(ctx, "no route", "routes", noRoute.Prefixes)
+		writeError(w, http.StatusNotFound, "tape_no_route", err.Error())
 	case sink.started:
 		log.ErrorContext(ctx, "stream aborted", "error", err)
 	case errors.As(err, &upErr):

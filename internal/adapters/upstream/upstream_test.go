@@ -44,3 +44,40 @@ func TestNewRejectsRelativeURL(t *testing.T) {
 		t.Fatal("want error")
 	}
 }
+
+func TestRouterStripsPrefixAndPicksUpstream(t *testing.T) {
+	hit := map[string]string{}
+	serve := func(name string) *httptest.Server {
+		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			hit[name] = r.URL.Path
+			_, _ = io.WriteString(w, name)
+		}))
+	}
+	a, o := serve("anthropic"), serve("openai")
+	defer a.Close()
+	defer o.Close()
+	routes, err := domain.NewRoutes(domain.Route{Prefix: "/anthropic", Upstream: a.URL}, domain.Route{Upstream: o.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt, err := upstream.NewRouter(routes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, req := range []domain.Request{
+		{Method: "POST", Route: "/anthropic", Path: "/anthropic/v1/messages"},
+		{Method: "POST", Path: "/v1/chat/completions"},
+	} {
+		resp, err := rt.Send(t.Context(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+	}
+	if hit["anthropic"] != "/v1/messages" || hit["openai"] != "/v1/chat/completions" {
+		t.Fatalf("paths: %v", hit)
+	}
+	if _, err := rt.Send(t.Context(), domain.Request{Method: "GET", Route: "/nope", Path: "/nope/x"}); err == nil {
+		t.Fatal("unknown route: want error")
+	}
+}

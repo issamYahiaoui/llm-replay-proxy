@@ -145,11 +145,15 @@ func (e *Exporter) Shutdown(ctx context.Context) error {
 
 // StartCall opens a CLIENT span named "{operation} {model}".
 func (e *Exporter) StartCall(ctx context.Context, info application.CallInfo) (context.Context, application.CallSpan) {
+	server := e.server
+	if info.Upstream != "" {
+		server = serverAttrs(info.Upstream)
+	}
 	base := append([]attribute.KeyValue{
 		attrOperation.String(info.Operation),
 		attrProvider.String(info.Provider),
 		attrTapeMode.String(string(info.Mode)),
-	}, e.server...)
+	}, server...)
 	if info.RequestModel != "" {
 		base = append(base, attrRequestModel.String(info.RequestModel))
 	}

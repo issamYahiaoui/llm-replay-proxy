@@ -89,7 +89,7 @@ func serve(args []string, stderr io.Writer) error {
 		return fmt.Errorf("listen: %w", err)
 	}
 	srv := &http.Server{Handler: api.New(proxy, log), ReadHeaderTimeout: 10 * time.Second}
-	log.Info("tape listening", "addr", ln.Addr().String(), "mode", cfg.Mode, "tapes", cfg.Dir, "upstream", cfg.Upstream, "timing", cfg.Timing.String())
+	log.Info("tape listening", "addr", ln.Addr().String(), "mode", cfg.Mode, "tapes", cfg.Dir, "upstream", cfg.Upstream, "routes", routeNames(cfg.Routes), "timing", cfg.Timing.String())
 
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
@@ -102,6 +102,16 @@ func serve(args []string, stderr io.Writer) error {
 	defer cancel()
 	_ = srv.Shutdown(shutdownCtx)
 	return finish(proxy.Report(), cfg.ReportFile, stderr)
+}
+
+func routeNames(rs domain.Routes) []string {
+	var out []string
+	for _, r := range rs {
+		if r.Prefix != "" {
+			out = append(out, r.Prefix+"="+r.Upstream)
+		}
+	}
+	return out
 }
 
 func flushTelemetry(tel telemetry, log *slog.Logger) {
@@ -122,11 +132,11 @@ func buildProxy(ctx context.Context, cfg Config, tel application.Telemetry, log 
 		Timing:        cfg.Timing,
 	}
 	if cfg.Mode.UsesUpstream() {
-		up, err := upstream.New(cfg.Upstream)
+		up, err := upstream.NewRouter(cfg.Routes)
 		if err != nil {
 			return nil, err
 		}
-		pc.Upstream = up
+		pc.Upstream, pc.Routes = up, cfg.Routes
 	}
 	proxy := application.New(pc)
 	if cfg.Mode.UsesTapes() {

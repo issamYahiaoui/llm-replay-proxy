@@ -21,6 +21,9 @@ type CallInfo struct {
 	domain.Call
 	Mode  Mode
 	Start time.Time
+	// Upstream is the base URL of the route the request takes, when routes
+	// are configured. Empty means the exporter's default upstream.
+	Upstream string
 }
 
 // CallSpan records one call from start to end.
@@ -59,6 +62,9 @@ func (p *Proxy) Begin(ctx context.Context, req domain.Request) (context.Context,
 		return ctx, nil
 	}
 	info := CallInfo{Call: domain.DescribeCall(req), Mode: p.cfg.Mode, Start: p.cfg.Clock.Now()}
+	if route, ok := p.cfg.Routes.Match(req.Path); ok {
+		info.Upstream = route.Upstream
+	}
 	ctx, span := p.cfg.Telemetry.StartCall(ctx, info)
 	c := &Call{span: span, clock: p.cfg.Clock}
 	return context.WithValue(ctx, callKey{}, c), c
@@ -74,10 +80,13 @@ func (c *Call) End(err error) {
 		out.CallResult = c.watcher.Result()
 	}
 	var noTape *NoTapeError
+	var noRoute *NoRouteError
 	var upErr *UpstreamError
 	switch {
 	case errors.As(err, &noTape):
 		out.Status, out.ErrorType = http.StatusNotFound, "tape_no_match"
+	case errors.As(err, &noRoute):
+		out.Status, out.ErrorType = http.StatusNotFound, "tape_no_route"
 	case errors.As(err, &upErr):
 		out.ErrorType = "tape_upstream_error"
 		if out.Status == 0 {

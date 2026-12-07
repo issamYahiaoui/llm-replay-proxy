@@ -25,6 +25,7 @@ import (
 	"github.com/issamYahiaoui/llm-replay-proxy/internal/adapters/upstream"
 	"github.com/issamYahiaoui/llm-replay-proxy/internal/api"
 	"github.com/issamYahiaoui/llm-replay-proxy/internal/application"
+	"github.com/issamYahiaoui/llm-replay-proxy/internal/domain"
 	"github.com/issamYahiaoui/llm-replay-proxy/internal/fakellm"
 )
 
@@ -187,5 +188,47 @@ func post(t *testing.T, url, body string) {
 	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("%s: status %d", url, resp.StatusCode)
+	}
+}
+
+// TestRoutedCallReportsItsRouteServer checks that with --route each span
+// carries the address of the upstream its request was routed to.
+func TestRoutedCallReportsItsRouteServer(t *testing.T) {
+	rx := &receiver{metrics: map[string]bool{}}
+	collector := httptest.NewServer(rx)
+	defer collector.Close()
+	llm := httptest.NewServer(fakellm.Server{Words: 2})
+	defer llm.Close()
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", collector.URL)
+
+	exp, err := otlp.New(t.Context(), otlp.Options{ServiceVersion: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The same server under another host name, so the attribute shows which URL was used.
+	routed := strings.Replace(llm.URL, "127.0.0.1", "localhost", 1)
+	routes, err := domain.NewRoutes(domain.Route{Prefix: "/anthropic", Upstream: routed})
+	if err != nil {
+		t.Fatal(err)
+	}
+	router, err := upstream.NewRouter(routes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := application.New(application.Config{Mode: application.ModePassthrough, Upstream: router, Routes: routes, Store: filestore.New(t.TempDir()), Telemetry: exp})
+	srv := httptest.NewServer(api.New(p, slog.New(slog.NewTextHandler(io.Discard, nil))))
+	defer srv.Close()
+	post(t, srv.URL+"/anthropic/v1/messages", `{"model":"fake-claude","stream":true,"messages":[{"role":"user","content":"hi"}]}`)
+
+	if err := exp.Shutdown(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	rx.mu.Lock()
+	defer rx.mu.Unlock()
+	if len(rx.spans) != 1 {
+		t.Fatalf("spans: %d", len(rx.spans))
+	}
+	if a := attrs(rx.spans[0]); a["server.address"].GetStringValue() != "localhost" || a["server.port"].GetIntValue() == 0 {
+		t.Fatalf("server attributes: %v", a)
 	}
 }
