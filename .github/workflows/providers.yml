@@ -1,0 +1,55 @@
+name: Real providers
+
+# Records one stream from OpenAI and one from Anthropic through Tape, replays
+# it and byte-compares every chunk. The example tapes come from the fake LLM;
+# this job proves record and replay against the real streams. Each provider
+# runs only when its key is set as a repository secret; without keys the job
+# passes with a notice and calls nothing.
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/providers.yml
+      - internal/api/providers_test.go
+
+permissions:
+  contents: read
+
+concurrency:
+  group: providers-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  record-replay:
+    name: Record and replay real streams
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
+      ANTHROPIC_MODEL: ${{ vars.ANTHROPIC_MODEL }}
+    steps:
+      - name: Check for provider keys
+        id: keys
+        run: |
+          any=false
+          for k in OPENAI_API_KEY ANTHROPIC_API_KEY; do
+            if [ -n "${!k}" ]; then any=true; else
+              echo "::notice title=Real providers::$k is not set; that provider is skipped and nothing is spent."
+            fi
+          done
+          echo "any=$any" >> "$GITHUB_OUTPUT"
+      - if: steps.keys.outputs.any == 'true'
+        uses: actions/checkout@v7.0.1
+      - if: steps.keys.outputs.any == 'true'
+        uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Record, replay and byte-compare
+        if: steps.keys.outputs.any == 'true'
+        env:
+          TAPE_REAL_PROVIDERS: "1"
+        run: go test -count=1 -run '^TestRealProviders$' -v ./internal/api/
