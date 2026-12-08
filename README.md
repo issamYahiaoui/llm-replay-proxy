@@ -65,9 +65,9 @@ In GitHub Actions:
 | What | Number | How it was measured |
 |---|---|---|
 | Go source | 3,448 lines in 30 files | `scc`, code lines in `cmd/ internal/ tools/`, tests excluded |
-| Go tests | 1,999 lines | `scc`, code lines in `*_test.go` |
+| Go tests | 2,115 lines | `scc`, code lines in `*_test.go` |
 | Examples | Python 14, TypeScript 19, Go 61 lines | `scc`, code lines in `examples/` |
-| Tests | 67 tests, 90.4% statement coverage, 6.7 s wall time | `go test -tags otel -coverpkg=./internal/... ./...` |
+| Tests | 68 tests, 90.4% statement coverage, 4.0 s wall time | `go test -tags otel -coverpkg=./internal/... ./...` |
 | Direct runtime dependencies | 0 in the default binary, 7 with `-tags otel` | modules imported by `./cmd/tape` and its packages (`go list -deps`) |
 | Binary size | 7.2 MB | `tape`, linux/amd64, go1.26.11, `-trimpath -ldflags "-s -w"` |
 | Overhead per request (passthrough) | p50 131 µs, p95 367 µs | `make bench`, 200 runs after 20 warm-up |
@@ -206,6 +206,24 @@ The [Tape dashboard](ops/grafana/tape.json) shows replays, recordings, misses, l
 first chunk and token rates, with the latest traces below:
 
 <img src="assets/dashboard.png" alt="Grafana dashboard for Tape: call counts by replayed, recorded and missed, calls per second by mode, p50 and p95 call duration and time to first chunk, tokens per second, and recent traces" width="100%">
+
+### Checked against real providers
+
+The tests and examples run against the built-in fake LLM, so CI needs no key. A separate
+[workflow](.github/workflows/providers.yml) runs every Monday, and on demand, against the real
+OpenAI and Anthropic APIs: it records one streamed answer from each through a routed proxy,
+replays it, and byte-compares every chunk with the tape. It also checks that the key never
+reached the tape. A provider whose key is not set as a repository secret is skipped with a
+notice, and nothing is spent. Locally, with keys in your environment:
+
+```sh
+make providers   # one short streamed call per provider; spends a few hundred tokens
+```
+
+The models default to small ones and can be changed with the `OPENAI_MODEL` and
+`ANTHROPIC_MODEL` variables (and `OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL` for a compatible
+gateway). The test runs only when `TAPE_REAL_PROVIDERS=1` is set, so `go test ./...` never calls
+a provider even with a key in your shell.
 
 ### Browser playground
 
