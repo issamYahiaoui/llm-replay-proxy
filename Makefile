@@ -3,7 +3,7 @@ LDFLAGS := -s -w -X github.com/issamYahiaoui/llm-replay-proxy/internal/cli.Versi
 SCC ?= $(shell go env GOPATH)/bin/scc
 export SCC
 
-.PHONY: playground e2e dev build build-otel obs-check test lint typecheck examples record-examples tools bench stats stats-check dist demo site docker
+.PHONY: providers playground e2e dev build build-otel obs-check test lint typecheck examples record-examples tools bench stats stats-check dist demo site docker
 
 ## dev: run the proxy replaying the example tapes on :8787
 dev:
@@ -78,6 +78,10 @@ site:
 
 docker:
 	docker build --build-arg VERSION=$(VERSION) -t llm-replay-proxy:local .
+
+## providers: record and replay one real OpenAI and Anthropic stream (spends tokens; needs keys)
+providers:
+	TAPE_REAL_PROVIDERS=1 go test -count=1 -run '^TestRealProviders$$' -v ./internal/api/
 
 ## playground: re-record the tapes bundled into the browser playground
 playground:
