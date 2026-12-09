@@ -47,6 +47,8 @@ jobs:
         with:
           version: v2.15.0
           args: ./cmd/playground/ ./internal/playground/
+      - name: Lint the committed tapes
+        run: make lint-tapes
 
   typecheck:
     runs-on: ubuntu-latest

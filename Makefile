@@ -3,7 +3,7 @@ LDFLAGS := -s -w -X github.com/issamYahiaoui/llm-replay-proxy/internal/cli.Versi
 SCC ?= $(shell go env GOPATH)/bin/scc
 export SCC
 
-.PHONY: providers playground e2e dev build build-otel obs-check test lint typecheck examples record-examples tools bench stats stats-check dist demo site docker
+.PHONY: lint-tapes providers playground e2e dev build build-otel obs-check test lint typecheck examples record-examples tools bench stats stats-check dist demo site docker
 
 ## dev: run the proxy replaying the example tapes on :8787
 dev:
@@ -26,6 +26,12 @@ lint:
 	golangci-lint run ./...
 	golangci-lint run --build-tags otel ./...
 	GOOS=js GOARCH=wasm golangci-lint run ./cmd/playground/ ./internal/playground/
+	$(MAKE) lint-tapes
+
+## lint-tapes: check the committed tapes for broken files, secrets and duplicates
+lint-tapes:
+	go run ./cmd/tape lint examples/tapes
+	go run ./cmd/tape lint internal/playground/tapes
 
 ## typecheck: vet both builds; the default binary must link no third-party module
 typecheck:
