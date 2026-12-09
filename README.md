@@ -68,7 +68,7 @@ In GitHub Actions:
 | Go source | 3,672 lines in 33 files | `scc`, code lines in `cmd/ internal/ tools/`, tests excluded |
 | Go tests | 2,434 lines | `scc`, code lines in `*_test.go` |
 | Examples | Python 14, TypeScript 19, Go 61 lines | `scc`, code lines in `examples/` |
-| Tests | 85 tests, 91.1% statement coverage, 6.8 s wall time | `go test -tags otel -coverpkg=./internal/... ./...` |
+| Tests | 85 tests, 91.1% statement coverage, 2.2 s wall time | `go test -tags otel -coverpkg=./internal/... ./...` |
 | Direct runtime dependencies | 0 in the default binary, 7 with `-tags otel` | modules imported by `./cmd/tape` and its packages (`go list -deps`) |
 | Binary size | 7.2 MB | `tape`, linux/amd64, go1.26.11, `-trimpath -ldflags "-s -w"` |
 | Overhead per request (passthrough) | p50 131 µs, p95 367 µs | `make bench`, 200 runs after 20 warm-up |
