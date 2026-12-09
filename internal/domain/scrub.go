@@ -2,9 +2,12 @@ package domain
 
 import (
 	"bytes"
+	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
+	"sort"
 	"strings"
 )
 
@@ -154,4 +157,67 @@ func redact(b []byte, secrets [][]byte) []byte {
 		out = re.ReplaceAll(out, []byte(Redacted))
 	}
 	return out
+}
+
+// Leaks lists where a tape still holds a secret that scrubbing would have
+// removed: a secret header, an unredacted key query parameter, or a value
+// shaped like a provider key in a body or chunk. It names the place, never the
+// secret, so the result is safe to print.
+func (s Scrubber) Leaks(t Tape) []string {
+	var out []string
+	out = append(out, s.headerLeaks("request", t.Request.Headers)...)
+	out = append(out, s.queryLeaks(t.Request.Query)...)
+	if hasSecretPattern(t.Request.Body) {
+		out = append(out, "request body")
+	}
+	out = append(out, s.headerLeaks("response", t.Response.Headers)...)
+	if hasSecretPattern(t.Response.Body) {
+		out = append(out, "response body")
+	}
+	for i, c := range t.Response.Chunks {
+		if hasSecretPattern(c.Data) {
+			out = append(out, fmt.Sprintf("response chunk %d", i))
+		}
+	}
+	return out
+}
+
+func (s Scrubber) headerLeaks(side string, h http.Header) []string {
+	var out []string
+	for k := range h {
+		name := http.CanonicalHeaderKey(k)
+		if s.headers[name] || slices.ContainsFunc(h[k], func(v string) bool { return hasSecretPattern([]byte(v)) }) {
+			out = append(out, side+" header "+name)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+func (s Scrubber) queryLeaks(raw string) []string {
+	if raw == "" {
+		return nil
+	}
+	var out []string
+	if q, err := url.ParseQuery(raw); err == nil {
+		for k, vs := range q {
+			if s.params[strings.ToLower(k)] && slices.ContainsFunc(vs, func(v string) bool { return v != Redacted }) {
+				out = append(out, "request query parameter "+k)
+			}
+		}
+		sort.Strings(out)
+	}
+	if len(out) == 0 && hasSecretPattern([]byte(raw)) {
+		out = append(out, "request query")
+	}
+	return out
+}
+
+func hasSecretPattern(b []byte) bool {
+	for _, re := range secretPatterns {
+		if re.Match(b) {
+			return true
+		}
+	}
+	return false
 }

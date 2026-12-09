@@ -1,5 +1,5 @@
-// Package cli is the command-line transport: config, the serve command and
-// the report command.
+// Package cli is the command-line transport: config and the serve, report
+// and lint commands.
 package cli
 
 import (

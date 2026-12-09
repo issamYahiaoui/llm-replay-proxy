@@ -49,6 +49,7 @@ In GitHub Actions:
 - uses: issamYahiaoui/llm-replay-proxy@v0
   with:
     tapes: tapes            # sets $TAPE_URL and puts `tape` on PATH
+- run: tape lint tapes      # fails on a broken tape, a leaked key or a duplicate
 - run: OPENAI_BASE_URL="$TAPE_URL/v1" pytest
 - run: tape report --strict # fails if any request had no tape
 ```
@@ -64,10 +65,10 @@ In GitHub Actions:
 <!-- STATS:START -->
 | What | Number | How it was measured |
 |---|---|---|
-| Go source | 3,448 lines in 30 files | `scc`, code lines in `cmd/ internal/ tools/`, tests excluded |
-| Go tests | 2,115 lines | `scc`, code lines in `*_test.go` |
+| Go source | 3,672 lines in 33 files | `scc`, code lines in `cmd/ internal/ tools/`, tests excluded |
+| Go tests | 2,434 lines | `scc`, code lines in `*_test.go` |
 | Examples | Python 14, TypeScript 19, Go 61 lines | `scc`, code lines in `examples/` |
-| Tests | 68 tests, 90.4% statement coverage, 4.0 s wall time | `go test -tags otel -coverpkg=./internal/... ./...` |
+| Tests | 85 tests, 91.1% statement coverage, 2.2 s wall time | `go test -tags otel -coverpkg=./internal/... ./...` |
 | Direct runtime dependencies | 0 in the default binary, 7 with `-tags otel` | modules imported by `./cmd/tape` and its packages (`go list -deps`) |
 | Binary size | 7.2 MB | `tape`, linux/amd64, go1.26.11, `-trimpath -ldflags "-s -w"` |
 | Overhead per request (passthrough) | p50 131 µs, p95 367 µs | `make bench`, 200 runs after 20 warm-up |
@@ -174,6 +175,23 @@ from bodies and chunks. Scrubbing cannot be turned off. Tests seed keys and grep
 
 **Report.** `GET /__tape/report` (or `tape report`) lists tapes used, unused and missing.
 The same report is printed when the proxy stops, and `--report-file` writes it as JSON.
+
+**Lint.** `tape lint [DIR]` checks a tape directory without starting the proxy, which suits a
+pre-commit hook or a CI step before the tests. It reports every file that does not decode, every
+secret scrubbing would have removed (a key header, an unredacted key query parameter, or a value
+shaped like a provider key in a body or chunk), and every tape that is a second recording of the
+same request with the same sequence number, for example a file copied by hand. A finding names the
+tape and where the secret is, never the secret. It reads `--tapes`, `--ignore` and
+`--secret-headers` (and their `TAPE_*` variables) like `serve`, so pass the same values; `--json`
+prints the report as JSON. It exits 1 on any finding and 0 on a clean directory.
+
+```console
+$ tape lint tapes
+tape lint: dir=tapes tapes=14 findings=2
+  secret    checkout/post-v1-chat-completions-1f0c2a9e: secret in response chunk 3
+  duplicate post-v1-messages-7d41e0b2-copy: same request and sequence 1 as post-v1-messages-7d41e0b2
+tape: 2 finding(s) in tapes
+```
 
 | Flag | Env | Default |
 |---|---|---|
