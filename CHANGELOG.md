@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/issamYahiaoui/llm-replay-proxy/compare/v0.8.0...v0.9.0) (2026-12-09)
+
+### Features
+
+* **cli:** tape lint checks a tape directory without starting the proxy ([94e0ec9](https://github.com/issamYahiaoui/llm-replay-proxy/commit/94e0ec92f8d6eac3585f4166584dd6a7a586f6dd))
+* **domain:** lint tape files for decode errors, leaked secrets and duplicates ([3c8cd92](https://github.com/issamYahiaoui/llm-replay-proxy/commit/3c8cd92471cb288368a21d7aa2e97702a9a6f8f3))
+
 ## [0.8.0](https://github.com/issamYahiaoui/llm-replay-proxy/compare/v0.7.2...v0.8.0) (2026-12-07)
 
 ### Features
