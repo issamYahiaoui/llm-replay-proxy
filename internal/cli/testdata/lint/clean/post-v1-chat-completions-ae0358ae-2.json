@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "sequence": 2,
+  "recorded_at": "2026-12-01T12:25:52.649238365Z",
+  "request": {
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "headers": {
+      "Accept": [
+        "*/*"
+      ],
+      "Content-Type": [
+        "application/json"
+      ],
+      "User-Agent": [
+        "curl/8.5.0"
+      ]
+    },
+    "body": {
+      "model": "example-model",
+      "stream": true,
+      "messages": [
+        {
+          "role": "user",
+          "content": "What does Tape do?"
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Cache-Control": [
+        "no-cache"
+      ],
+      "Content-Type": [
+        "text/event-stream"
+      ],
+      "Date": [
+        "Tue, 01 Dec 2026 12:25:52 GMT"
+      ]
+    },
+    "latency_ms": 1.025,
+    "chunks": [
+      {
+        "delay_ms": 25.357,
+        "data": "data: {\"choices\":[{\"delta\":{\"content\":\"\",\"role\":\"assistant\"},\"finish_reason\":null,\"index\":0}],\"created\":1767225600,\"id\":\"chatcmpl-tape-0001\",\"model\":\"example-model\",\"object\":\"chat.completion.chunk\"}\n\n"
+      },
+      {
+        "delay_ms": 25.588,
+        "data": "data: {\"choices\":[{\"delta\":{\"content\":\"Tape\"},\"finish_reason\":null,\"index\":0}],\"created\":1767225600,\"id\":\"chatcmpl-tape-0001\",\"model\":\"example-model\",\"object\":\"chat.completion.chunk\"}\n\n"
+      },
+      {
+        "delay_ms": 0.5,
+        "data": "data: [DONE]\n\n"
+      }
+    ]
+  }
+}

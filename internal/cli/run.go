@@ -31,6 +31,9 @@ Usage:
   tape serve  [flags]   run the proxy (tape serve -h for flags)
   tape report [--url URL] [--strict]
                         print the report of a running proxy
+  tape lint [flags] [DIR]
+                        check a tape directory for broken files, secrets and
+                        duplicates; exits 1 on any finding (tape lint -h)
   tape version          print the version
 `
 
@@ -46,6 +49,8 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		err = serve(args[1:], stderr)
 	case "report":
 		err = report(args[1:], stdout, stderr)
+	case "lint":
+		err = lint(args[1:], stdout, stderr)
 	case "version", "--version":
 		_, _ = fmt.Fprintln(stdout, Version)
 	case "help", "-h", "--help":
