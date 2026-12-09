@@ -82,3 +82,34 @@ func TestSaveRefusesANameOutsideTheDirectory(t *testing.T) {
 		t.Fatal("want error for a name that leaves the tape directory")
 	}
 }
+
+func TestFilesReturnsRawContentIncludingBrokenFiles(t *testing.T) {
+	dir := t.TempDir()
+	s := filestore.New(filepath.Join(dir, "missing"))
+	if files, err := s.Files(t.Context()); err != nil || len(files) != 0 {
+		t.Fatalf("missing dir: %v %v", files, err)
+	}
+	s = filestore.New(dir)
+	for path, body := range map[string]string{
+		"b.json":          "{",
+		"scope/a.json":    `{"version":1}`,
+		".hidden/x.json":  "{}",
+		"bad scope/.json": "{}",
+		"notes.txt":       "not a tape",
+	} {
+		full := filepath.Join(dir, filepath.FromSlash(path))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files, err := s.Files(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 2 || files[0].Name != "b" || string(files[0].Data) != "{" || files[1].Name != "scope/a" {
+		t.Fatalf("files: %+v", files)
+	}
+}

@@ -29,13 +29,32 @@ func (s *Store) Location() string { return s.dir }
 
 // List decodes every tape in the directory and its scope subdirectories,
 // sorted by name. A tape in a subdirectory belongs to the scope named by its
-// path. Directories that are not valid scope names, such as hidden ones, are
-// skipped. A missing directory holds no tapes.
-func (s *Store) List(_ context.Context) ([]domain.Tape, error) {
+// path. A missing directory holds no tapes.
+func (s *Store) List(ctx context.Context) ([]domain.Tape, error) {
+	files, err := s.Files(ctx)
+	if err != nil {
+		return nil, err
+	}
+	tapes := make([]domain.Tape, 0, len(files))
+	for _, f := range files {
+		t, err := domain.Decode(f.Name, f.Data)
+		if err != nil {
+			return nil, err
+		}
+		t.Request.Scope = domain.ScopeOf(f.Name)
+		tapes = append(tapes, t)
+	}
+	return tapes, nil
+}
+
+// Files reads every tape file without decoding it, sorted by name.
+// Directories that are not valid scope names, such as hidden ones, are
+// skipped. A missing directory holds no files.
+func (s *Store) Files(_ context.Context) ([]domain.TapeFile, error) {
 	if _, err := os.Stat(s.dir); os.IsNotExist(err) {
 		return nil, nil
 	}
-	var tapes []domain.Tape
+	var files []domain.TapeFile
 	err := filepath.WalkDir(s.dir, func(path string, e fs.DirEntry, err error) error {
 		if err != nil {
 			return fmt.Errorf("read tape dir: %w", err)
@@ -57,33 +76,18 @@ func (s *Store) List(_ context.Context) ([]domain.Tape, error) {
 		if !strings.HasSuffix(e.Name(), ext) {
 			return nil
 		}
-		t, err := s.read(path, strings.TrimSuffix(rel, ext))
+		data, err := os.ReadFile(path)
 		if err != nil {
-			return err
+			return fmt.Errorf("read tape: %w", err)
 		}
-		tapes = append(tapes, t)
+		files = append(files, domain.TapeFile{Name: strings.TrimSuffix(rel, ext), Data: data})
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	sort.Slice(tapes, func(i, j int) bool { return tapes[i].Name < tapes[j].Name })
-	return tapes, nil
-}
-
-func (s *Store) read(path, name string) (domain.Tape, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return domain.Tape{}, fmt.Errorf("read tape: %w", err)
-	}
-	t, err := domain.Decode(name, data)
-	if err != nil {
-		return domain.Tape{}, err
-	}
-	if i := strings.LastIndex(name, "/"); i >= 0 {
-		t.Request.Scope = name[:i]
-	}
-	return t, nil
+	sort.Slice(files, func(i, j int) bool { return files[i].Name < files[j].Name })
+	return files, nil
 }
 
 // Save writes a tape atomically, replacing any tape with the same name. A
