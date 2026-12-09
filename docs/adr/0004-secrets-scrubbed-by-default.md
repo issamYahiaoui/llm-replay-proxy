@@ -25,3 +25,6 @@ The key still reaches the upstream in record and passthrough mode. Scrubbing can
   `internal/api/e2e_test.go`).
 - A response that legitimately contains text shaped like `sk-…` is redacted on tape. That trade
   is accepted.
+- Amendment: `tape lint` applies the same rules to tapes already on disk, so a tape edited by hand
+  or written by an older build is caught before it is committed. It reports where a secret is,
+  never its value.
