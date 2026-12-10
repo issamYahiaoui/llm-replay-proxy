@@ -31,10 +31,12 @@ var secretPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)bearer\s+[A-Za-z0-9._\-]{12,}`),
 }
 
-// Scrubber removes secrets from a request/response pair before it reaches a tape.
+// Scrubber removes secrets from a request/response pair before it reaches a
+// tape, and private data when redaction rules are set.
 type Scrubber struct {
-	headers map[string]bool
-	params  map[string]bool
+	headers  map[string]bool
+	params   map[string]bool
+	redactor Redactor
 }
 
 // NewScrubber builds a scrubber for the default secret headers plus extra ones.
@@ -51,28 +53,46 @@ func NewScrubber(extraHeaders []string) Scrubber {
 	return s
 }
 
-// Request returns a copy of r with secrets redacted.
+// WithRedaction returns a copy of s that also applies the given rules to
+// request bodies. The proxy matches on the scrubbed request, so a redacted
+// request still finds its tape on replay.
+func (s Scrubber) WithRedaction(rules []RedactRule) Scrubber {
+	s.redactor = NewRedactor(rules)
+	return s
+}
+
+// Request returns a copy of r with secrets and private data redacted.
 func (s Scrubber) Request(r Request) Request {
+	out, _ := s.request(r)
+	return out
+}
+
+func (s Scrubber) request(r Request) (Request, []string) {
 	secrets := s.secretValues(r.Headers, r.Query)
 	out := r
 	out.Headers = s.headersCopy(r.Headers)
 	out.Query = s.query(r.Query)
-	out.Body = redact(r.Body, secrets)
-	return out
+	body, matched := s.redactor.Body(r.Body)
+	out.Body = redact(body, secrets)
+	return out, matched
 }
 
-// Tape returns a copy of t with secrets redacted from both sides. Header
-// values taken from the request are also removed anywhere they reappear.
+// Tape returns a copy of t with secrets and private data redacted from both
+// sides. Header values and texts matched by a redaction rule in the request
+// are also removed anywhere they reappear in the response.
 func (s Scrubber) Tape(t Tape) Tape {
 	secrets := s.secretValues(t.Request.Headers, t.Request.Query)
 	out := t
-	out.Request = s.Request(t.Request)
+	req, matched := s.request(t.Request)
+	echoes := Echoes(matched)
+	clean := func(b []byte) []byte { return replaceAll(redact(b, secrets), echoes, RedactedText) }
+	out.Request = req
 	out.Response.Headers = s.headersCopy(t.Response.Headers)
-	out.Response.Body = redact(t.Response.Body, secrets)
+	out.Response.Body = clean(t.Response.Body)
 	if t.Response.Chunks != nil {
 		out.Response.Chunks = make([]Chunk, len(t.Response.Chunks))
 		for i, c := range t.Response.Chunks {
-			out.Response.Chunks[i] = Chunk{Delay: c.Delay, Data: redact(c.Data, secrets)}
+			out.Response.Chunks[i] = Chunk{Delay: c.Delay, Data: clean(c.Data)}
 		}
 	}
 	return out
@@ -211,6 +231,12 @@ func (s Scrubber) queryLeaks(raw string) []string {
 		out = append(out, "request query")
 	}
 	return out
+}
+
+// PrivateLeaks names the redaction rules that still match the request body of
+// a tape, for example one recorded before the rule was added.
+func (s Scrubber) PrivateLeaks(t Tape) []string {
+	return s.redactor.Leaks(t.Request.Body)
 }
 
 func hasSecretPattern(b []byte) bool {

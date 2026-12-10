@@ -93,6 +93,9 @@ jobs:
         uses: ./
         with:
           tapes: examples/tapes
+          # Matches nothing in the example tapes; checks that the input is accepted.
+          redact: |
+            messages.*.content=[\w.+-]+@[\w-]+\.[\w.]+
       - name: Go example
         working-directory: examples/go
         run: go test -count=1 ./...

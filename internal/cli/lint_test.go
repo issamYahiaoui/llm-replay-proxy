@@ -103,3 +103,26 @@ func TestLintUsesTapesEnv(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, stdout)
 	}
 }
+
+func TestLintRedactFlagFindsPrivateData(t *testing.T) {
+	dir := filepath.Join("testdata", "lint", "clean")
+	code, stdout, stderr := runLint(t, "--json", "--redact", "messages.*.content=Tape", dir)
+	if code != 1 {
+		t.Fatalf("exit %d; stderr %s", code, stderr)
+	}
+	var rep domain.LintReport
+	if err := json.Unmarshal([]byte(stdout), &rep); err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Findings) == 0 {
+		t.Fatal("want a private finding")
+	}
+	for _, f := range rep.Findings {
+		if f.Kind != domain.FindingPrivate || !strings.Contains(f.Detail, "messages.*.content=Tape") {
+			t.Fatalf("finding %+v", f)
+		}
+	}
+	if code, _, stderr := runLint(t, "--redact", "bad", dir); code != 1 || !strings.Contains(stderr, "PATH=REGEX") {
+		t.Fatalf("bad rule: exit %d, %q", code, stderr)
+	}
+}

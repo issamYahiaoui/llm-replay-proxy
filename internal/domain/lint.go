@@ -30,6 +30,7 @@ const (
 	FindingInvalid   FindingKind = "invalid"
 	FindingSecret    FindingKind = "secret"
 	FindingDuplicate FindingKind = "duplicate"
+	FindingPrivate   FindingKind = "private"
 )
 
 // Finding is one problem in one tape file.
@@ -60,7 +61,8 @@ func (r LintReport) Text() string {
 }
 
 // Linter checks tape files without starting a proxy: each must decode, hold
-// no secret, and be the only tape for its request and sequence number.
+// no secret or text a redaction rule matches, and be the only tape for its
+// request and sequence number.
 type Linter struct {
 	matcher  Matcher
 	scrubber Scrubber
@@ -90,6 +92,9 @@ func (l Linter) Lint(files []TapeFile) []Finding {
 		t.Request.Scope = ScopeOf(f.Name)
 		for _, where := range l.scrubber.Leaks(t) {
 			out = append(out, Finding{Tape: f.Name, Kind: FindingSecret, Detail: "secret in " + where})
+		}
+		for _, rule := range l.scrubber.PrivateLeaks(t) {
+			out = append(out, Finding{Tape: f.Name, Kind: FindingPrivate, Detail: "request body matches redact rule " + rule})
 		}
 		key := fmt.Sprintf("%s\x00%d", l.matcher.Canonical(t.Request), t.Sequence)
 		if prev, ok := first[key]; ok {

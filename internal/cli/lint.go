@@ -22,6 +22,7 @@ func lint(args []string, stdout, stderr io.Writer) error {
 	dir := fs.String("tapes", env(Getenv, "TAPES", "tapes"), "tape directory (TAPE_TAPES)")
 	ignore := fs.String("ignore", env(Getenv, "IGNORE", strings.Join(domain.DefaultIgnoredFields, ",")), "comma-separated request body fields left out of matching (TAPE_IGNORE)")
 	secrets := fs.String("secret-headers", env(Getenv, "SECRET_HEADERS", ""), "extra headers that count as secrets, comma-separated (TAPE_SECRET_HEADERS)")
+	redact := redactFlag(fs, Getenv)
 	asJSON := fs.Bool("json", false, "print the report as JSON")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -36,8 +37,13 @@ func lint(args []string, stdout, stderr io.Writer) error {
 	if info, err := os.Stat(*dir); err != nil || !info.IsDir() {
 		return fmt.Errorf("tape directory %q not found", *dir)
 	}
+	rules, err := domain.ParseRedactRules(redact.specs)
+	if err != nil {
+		return err
+	}
 	rep, err := application.Lint(context.Background(), filestore.New(*dir), application.LintConfig{
 		IgnoredFields: splitList(*ignore), SecretHeaders: splitList(*secrets),
+		RedactRules: rules,
 	})
 	if err != nil {
 		return err

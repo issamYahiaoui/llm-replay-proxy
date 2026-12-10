@@ -54,6 +54,8 @@ In GitHub Actions:
 - run: tape report --strict # fails if any request had no tape
 ```
 
+If you recorded with `--redact`, pass the same rules as the action's `redact` input, one per line.
+
 ## The headline number
 
 <!-- HEADLINE:START -->
@@ -65,12 +67,12 @@ In GitHub Actions:
 <!-- STATS:START -->
 | What | Number | How it was measured |
 |---|---|---|
-| Go source | 3,672 lines in 33 files | `scc`, code lines in `cmd/ internal/ tools/`, tests excluded |
-| Go tests | 2,434 lines | `scc`, code lines in `*_test.go` |
+| Go source | 3,912 lines in 34 files | `scc`, code lines in `cmd/ internal/ tools/`, tests excluded |
+| Go tests | 2,635 lines | `scc`, code lines in `*_test.go` |
 | Examples | Python 14, TypeScript 19, Go 61 lines | `scc`, code lines in `examples/` |
-| Tests | 85 tests, 91.1% statement coverage, 2.2 s wall time | `go test -tags otel -coverpkg=./internal/... ./...` |
+| Tests | 95 tests, 91.7% statement coverage, 5.6 s wall time | `go test -tags otel -coverpkg=./internal/... ./...` |
 | Direct runtime dependencies | 0 in the default binary, 7 with `-tags otel` | modules imported by `./cmd/tape` and its packages (`go list -deps`) |
-| Binary size | 7.2 MB | `tape`, linux/amd64, go1.26.11, `-trimpath -ldflags "-s -w"` |
+| Binary size | 7.3 MB | `tape`, linux/amd64, go1.26.11, `-trimpath -ldflags "-s -w"` |
 | Overhead per request (passthrough) | p50 131 µs, p95 367 µs | `make bench`, 200 runs after 20 warm-up |
 | Overhead per stream chunk (passthrough) | p50 47 µs, p95 178 µs | `make bench`, 200 runs after 20 warm-up |
 | Overhead per stream chunk (record, incl. tape write) | p50 97 µs, p95 195 µs | `make bench`, 200 runs after 20 warm-up |
@@ -173,6 +175,27 @@ take `/openaix`). With no default upstream, a request outside every route gets a
 parameters are redacted, and their values plus anything shaped like a provider key are removed
 from bodies and chunks. Scrubbing cannot be turned off. Tests seed keys and grep every tape.
 
+**Private data.** Secrets are found by shape; emails, names or account numbers in a prompt are
+not. `--redact PATH=REGEX` replaces every match of the pattern with `[redacted]` in the request
+body strings at that dotted path, before the tape is written. The path uses the same syntax as
+`--ignore` (`*` for any key or index) and covers every string below it, so
+`messages.*.content` also reaches content parts. The path ends at the first `=`, so the pattern
+may contain one. Matched text of four or more bytes is also removed where the answer repeats it,
+in the response body and in each stream chunk. Replay applies the same rules to the incoming
+request before matching, so a test that sends the real address still finds its redacted tape,
+and a miss diff never shows the redacted text. The upstream always gets the request unchanged.
+
+```sh
+tape serve --mode record --upstream https://api.openai.com \
+  --redact 'messages.*.content=[\w.+-]+@[\w-]+\.[\w.]+' \
+  --redact 'messages.*.content=\b\d{4}[ -]?\d{4}[ -]?\d{4}[ -]?\d{4}\b'
+```
+
+`TAPE_REDACT` takes one rule per line, since a pattern may contain commas. A body that is not
+JSON is left as it is, and a body a rule changes is stored as compact JSON with sorted keys.
+Pass the same rules to `serve` in replay mode as you recorded with; a rule added later makes old
+tapes miss until they are re-recorded, and `tape lint --redact …` lists them.
+
 **Report.** `GET /__tape/report` (or `tape report`) lists tapes used, unused and missing.
 The same report is printed when the proxy stops, and `--report-file` writes it as JSON.
 
@@ -181,8 +204,10 @@ pre-commit hook or a CI step before the tests. It reports every file that does n
 secret scrubbing would have removed (a key header, an unredacted key query parameter, or a value
 shaped like a provider key in a body or chunk), and every tape that is a second recording of the
 same request with the same sequence number, for example a file copied by hand. A finding names the
-tape and where the secret is, never the secret. It reads `--tapes`, `--ignore` and
-`--secret-headers` (and their `TAPE_*` variables) like `serve`, so pass the same values; `--json`
+tape and where the secret is, never the secret. With `--redact`, a tape whose request body still
+matches a rule is a `private` finding that names the rule, never the text. It reads `--tapes`,
+`--ignore`, `--secret-headers` and `--redact` (and their `TAPE_*` variables) like `serve`, so
+pass the same values; `--json`
 prints the report as JSON. It exits 1 on any finding and 0 on a clean directory.
 
 ```console
@@ -203,6 +228,7 @@ tape: 2 finding(s) in tapes
 | `--timing` | `TAPE_TIMING` | `instant` |
 | `--ignore` | `TAPE_IGNORE` | `user,metadata` |
 | `--secret-headers` | `TAPE_SECRET_HEADERS` | none (added to the defaults) |
+| `--redact` | `TAPE_REDACT` | none; `PATH=REGEX`, repeatable (one per line in the env) |
 | `--report-file` | `TAPE_REPORT_FILE` | none |
 | `--log` | `TAPE_LOG` | `text` (`json` for structured logs) |
 
@@ -280,6 +306,10 @@ block or the theme icon leaves the page's left or right edge, or a gap leaves th
 - **Routes by path prefix, not by header.** Every SDK lets the caller set a base URL, so
   `--route /anthropic=…` needs only a base URL change. Tapes keep the prefixed path, so replay
   needs no routes. ([ADR 0009](docs/adr/0009-several-upstreams-routed-by-path-prefix.md))
+- **Redaction is opt-in and applied to the match key too.** Private data has no fixed shape, so
+  Tape cannot find it without a rule. The rule runs on the tape and on the incoming request
+  alike, so a redacted tape still matches, at the cost of not telling apart two prompts that
+  differ only in redacted text. ([ADR 0010](docs/adr/0010-body-redaction-rules.md))
 - **No third-party Go modules by default.** The default binary links only the standard library;
   logs use `log/slog`. OpenTelemetry lives behind the `otel` build tag, and CI checks that the
   default binary stays dependency-free. ([ADR 0001](docs/adr/0001-single-go-binary-ports-and-adapters.md), [ADR 0006](docs/adr/0006-opentelemetry-behind-a-build-tag.md))
@@ -320,7 +350,7 @@ Use Tape when you want the stream your code saw, byte for byte, in more than one
 
 > [!NOTE]
 > Tapes contain your prompts and the model's answers. Secrets are scrubbed; other private data in
-> a prompt is not. Review tapes before committing them.
+> a prompt is redacted only where a `--redact` rule matches it. Review tapes before committing them.
 
 ## Contributing
 

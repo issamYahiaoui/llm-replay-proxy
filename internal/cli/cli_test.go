@@ -70,6 +70,24 @@ func TestParseServeRoutes(t *testing.T) {
 	}
 }
 
+func TestParseServeRedactRules(t *testing.T) {
+	cfg, err := ParseServe([]string{"--redact", `messages.*.content=\S+@\S+`, "--redact", "system=a,b"}, fakeEnv(nil), io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.RedactRules) != 2 || cfg.RedactRules[1].Spec != "system=a,b" {
+		t.Fatalf("flags: %+v", cfg.RedactRules)
+	}
+	// TAPE_REDACT holds one rule per line, so a pattern may contain commas.
+	cfg, err = ParseServe(nil, fakeEnv(map[string]string{"TAPE_REDACT": "a=x{1,3}\n\n b.c=y \n"}), io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.RedactRules) != 2 || cfg.RedactRules[0].Spec != "a=x{1,3}" || cfg.RedactRules[1].Spec != "b.c=y" {
+		t.Fatalf("env: %+v", cfg.RedactRules)
+	}
+}
+
 func TestParseServeRejectsBadConfig(t *testing.T) {
 	cases := [][]string{
 		{"--mode", "record"},
@@ -82,6 +100,8 @@ func TestParseServeRejectsBadConfig(t *testing.T) {
 		{"--mode", "record", "--route", "anthropic=https://api.anthropic.com"},
 		{"--route", "/a=https://x", "--route", "/a=https://y"},
 		{"--route", "/a=not-a-url"},
+		{"--redact", "messages.*.content"},
+		{"--redact", "messages=("},
 	}
 	for _, args := range cases {
 		if _, err := ParseServe(args, fakeEnv(nil), io.Discard); err == nil {
