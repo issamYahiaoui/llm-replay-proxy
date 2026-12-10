@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.10.0](https://github.com/issamYahiaoui/llm-replay-proxy/compare/v0.9.0...v0.10.0) (2026-12-10)
+
+### Features
+
+* **action:** redact input passes PATH=REGEX rules to the proxy ([bfb6b16](https://github.com/issamYahiaoui/llm-replay-proxy/commit/bfb6b162cb1700e78f060844a2adba4fd17864b2))
+* **application:** apply redaction rules on tape and in the match key ([0977fd8](https://github.com/issamYahiaoui/llm-replay-proxy/commit/0977fd8163325e43dcc6f30131b482d2b8dabc6e))
+* **cli:** --redact PATH=REGEX for serve and lint ([faabd05](https://github.com/issamYahiaoui/llm-replay-proxy/commit/faabd05e0414187bc9807a0cc03067657e3c978b))
+* **domain:** redaction rules replace private data in request bodies ([53991ce](https://github.com/issamYahiaoui/llm-replay-proxy/commit/53991ce07f9c8b59c844724a2518015f4ec6cd1e))
+
 ## [0.9.0](https://github.com/issamYahiaoui/llm-replay-proxy/compare/v0.8.0...v0.9.0) (2026-12-09)
 
 ### Features
