@@ -25,6 +25,9 @@ inputs:
   ignore:
     description: "Comma-separated request body fields left out of matching."
     default: "user,metadata"
+  redact:
+    description: "PATH=REGEX rules that replace private data in request bodies, one per line."
+    default: ""
 outputs:
   url:
     description: "Base URL of the running proxy, e.g. http://127.0.0.1:8787"
@@ -52,6 +55,7 @@ runs:
         TAPE_ROUTES: ${{ inputs.routes }}
         TAPE_TIMING: ${{ inputs.timing }}
         TAPE_IGNORE: ${{ inputs.ignore }}
+        TAPE_REDACT: ${{ inputs.redact }}
         TAPE_PORT: ${{ inputs.port }}
       run: |
         url="http://127.0.0.1:${TAPE_PORT}"
