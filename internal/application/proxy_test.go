@@ -338,3 +338,48 @@ func TestRecordMissingNeverOverwritesALoadedTape(t *testing.T) {
 		t.Errorf("loaded tape overwritten: %d tapes", len(tapes))
 	}
 }
+
+func TestRedactedEmailNeverReachesATapeAndStillReplays(t *testing.T) {
+	const email = "jane.doe+seed@example.com"
+	rules, err := domain.ParseRedactRules([]string{`messages.*.content=[\w.+-]+@[\w-]+\.[\w.]+`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := func() domain.Request {
+		return domain.Request{Method: "POST", Path: "/v1/chat/completions",
+			Headers: http.Header{"Content-Type": {"application/json"}},
+			Body:    []byte(`{"model":"m","messages":[{"role":"user","content":"email ` + email + ` please"}]}`)}
+	}
+	echo := []string{"data: {\"delta\":\"Done: " + email + "\"}\n\n", "data: [DONE]\n\n"}
+	store := newMemStore()
+	up := &fakeUpstream{chunks: echo, stream: true}
+	rec := application.New(application.Config{Mode: application.ModeRecord, Upstream: up, Store: store, RedactRules: rules})
+	live := &captureSink{}
+	if err := rec.Handle(context.Background(), req(), live); err != nil {
+		t.Fatal(err)
+	}
+	assertWrites(t, "record keeps the live answer", live.writes, echo)
+	tapes, _ := store.List(context.Background())
+	enc, _ := domain.Encode(tapes[0])
+	if len(tapes) != 1 || strings.Contains(string(enc), "jane.doe") {
+		t.Fatalf("email on tape:\n%s", enc)
+	}
+
+	rep := application.New(application.Config{Mode: application.ModeReplay, Store: store, RedactRules: rules})
+	if _, err := rep.Load(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := rep.Handle(context.Background(), req(), &captureSink{}); err != nil {
+		t.Fatalf("redacted request must replay: %v", err)
+	}
+	other := req()
+	other.Body = []byte(strings.Replace(string(other.Body), email, "someone@else.org", 1))
+	if err := rep.Handle(context.Background(), other, &captureSink{}); err != nil {
+		t.Fatalf("any address matches the redacted tape: %v", err)
+	}
+	other.Body = []byte(strings.Replace(string(other.Body), "please", "now", 1))
+	var miss *application.NoTapeError
+	if err := rep.Handle(context.Background(), other, &captureSink{}); !errors.As(err, &miss) || strings.Contains(err.Error(), "else.org") {
+		t.Fatalf("a changed prompt still misses, and the diff shows no address: %v", err)
+	}
+}

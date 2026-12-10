@@ -86,9 +86,12 @@ type Config struct {
 	Store         TapeStore
 	IgnoredFields []string
 	SecretHeaders []string
-	Timing        domain.Timing
-	Clock         Clock
-	Sleeper       Sleeper
+	// RedactRules replace private data in request bodies on tape and in the
+	// match key, so a redacted request still replays.
+	RedactRules []domain.RedactRule
+	Timing      domain.Timing
+	Clock       Clock
+	Sleeper     Sleeper
 	// Telemetry is optional; nil turns tracing and metrics off.
 	Telemetry Telemetry
 }
@@ -125,7 +128,7 @@ func New(cfg Config) *Proxy {
 	return &Proxy{
 		cfg:       cfg,
 		matcher:   domain.NewMatcher(cfg.IgnoredFields),
-		scrubber:  domain.NewScrubber(cfg.SecretHeaders),
+		scrubber:  domain.NewScrubber(cfg.SecretHeaders).WithRedaction(cfg.RedactRules),
 		index:     map[string][]domain.Tape{},
 		hits:      map[string]int{},
 		used:      map[string]int{},
