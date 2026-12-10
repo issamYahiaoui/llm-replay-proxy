@@ -25,6 +25,7 @@ type Config struct {
 	Timing        domain.Timing
 	IgnoredFields []string
 	SecretHeaders []string
+	RedactRules   []domain.RedactRule
 	ReportFile    string
 	LogFormat     string
 }
@@ -44,12 +45,13 @@ func ParseServe(args []string, getenv func(string) string, stderr io.Writer) (Co
 	mode := fs.String("mode", env(getenv, "MODE", "replay"), "replay, record, record-missing or passthrough (TAPE_MODE)")
 	listen := fs.String("listen", env(getenv, "LISTEN", "127.0.0.1:8787"), "address to listen on (TAPE_LISTEN)")
 	upstream := fs.String("upstream", env(getenv, "UPSTREAM", ""), "default upstream base URL, e.g. https://api.openai.com (TAPE_UPSTREAM)")
-	routes := routeList{specs: splitList(env(getenv, "ROUTES", ""))}
+	routes := listFlag{specs: splitList(env(getenv, "ROUTES", ""))}
 	fs.Var(&routes, "route", "PREFIX=URL: send paths under PREFIX to URL, prefix removed; repeatable (TAPE_ROUTES, comma-separated)")
 	dir := fs.String("tapes", env(getenv, "TAPES", "tapes"), "tape directory (TAPE_TAPES)")
 	timing := fs.String("timing", env(getenv, "TIMING", "instant"), "replay timing: instant, original or scaled:<factor> (TAPE_TIMING)")
 	ignore := fs.String("ignore", env(getenv, "IGNORE", strings.Join(domain.DefaultIgnoredFields, ",")), "comma-separated request body fields left out of matching (TAPE_IGNORE)")
 	secrets := fs.String("secret-headers", env(getenv, "SECRET_HEADERS", ""), "extra headers to scrub, comma-separated (TAPE_SECRET_HEADERS)")
+	redact := redactFlag(fs, getenv)
 	report := fs.String("report-file", env(getenv, "REPORT_FILE", ""), "write the JSON report here on shutdown (TAPE_REPORT_FILE)")
 	logFormat := fs.String("log", env(getenv, "LOG", "text"), "log format: text or json (TAPE_LOG)")
 	if err := fs.Parse(args); err != nil {
@@ -65,27 +67,38 @@ func ParseServe(args []string, getenv func(string) string, stderr io.Writer) (Co
 	if cfg.Routes, err = buildRoutes(routes.specs, *upstream); err != nil {
 		return Config{}, err
 	}
+	if cfg.RedactRules, err = domain.ParseRedactRules(redact.specs); err != nil {
+		return Config{}, err
+	}
 	if cfg.Mode.UsesUpstream() && len(cfg.Routes) == 0 {
 		return Config{}, fmt.Errorf("mode %s needs --upstream or --route (or TAPE_UPSTREAM, TAPE_ROUTES)", cfg.Mode)
 	}
 	return cfg, nil
 }
 
-// routeList collects repeated --route flags. The first flag replaces the
-// TAPE_ROUTES default instead of adding to it, like any other flag.
-type routeList struct {
+// redactFlag registers the repeatable --redact flag. TAPE_REDACT holds one
+// rule per line, since a pattern may contain commas.
+func redactFlag(fs *flag.FlagSet, getenv func(string) string) *listFlag {
+	l := &listFlag{specs: splitLines(env(getenv, "REDACT", ""))}
+	fs.Var(l, "redact", "PATH=REGEX: replace matches in request body strings at PATH on tape and in matching; repeatable (TAPE_REDACT, one per line)")
+	return l
+}
+
+// listFlag collects a repeated flag. The first flag replaces the
+// environment default instead of adding to it, like any other flag.
+type listFlag struct {
 	specs []string
 	set   bool
 }
 
-func (r *routeList) String() string {
+func (r *listFlag) String() string {
 	if r == nil {
 		return ""
 	}
 	return strings.Join(r.specs, ",")
 }
 
-func (r *routeList) Set(v string) error {
+func (r *listFlag) Set(v string) error {
 	if !r.set {
 		r.specs, r.set = nil, true
 	}
@@ -131,6 +144,16 @@ func validate(mode, listen, upstream, dir, timing, ignore, secrets, report, logF
 		IgnoredFields: splitList(ignore), SecretHeaders: splitList(secrets),
 		ReportFile: report, LogFormat: logFormat,
 	}, nil
+}
+
+func splitLines(s string) []string {
+	var out []string
+	for _, p := range strings.Split(s, "\n") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 func splitList(s string) []string {
