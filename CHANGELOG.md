@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.11.0](https://github.com/issamYahiaoui/llm-replay-proxy/compare/v0.10.0...v0.11.0) (2026-12-11)
+
+### Features
+
+* **action:** start from the verified release binary, build only as fallback ([2079f43](https://github.com/issamYahiaoui/llm-replay-proxy/commit/2079f434e0ea6c631e9b76aa61c9e8ec21312bab))
+
+### Bug Fixes
+
+* **release:** pin the README's action reference to each released tag ([9796ef7](https://github.com/issamYahiaoui/llm-replay-proxy/commit/9796ef73188e902a9dfed1e4dfe0564551dff02d))
+
 ## [0.10.0](https://github.com/issamYahiaoui/llm-replay-proxy/compare/v0.9.0...v0.10.0) (2026-12-10)
 
 ### Features
