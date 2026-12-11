@@ -20,6 +20,7 @@ build-otel:
 test:
 	go test -race -count=1 ./...
 	go test -race -count=1 -tags otel ./...
+	./scripts/test-install-release.sh
 
 lint:
 	@test -z "$$(gofmt -l .)" || (gofmt -l . && exit 1)
