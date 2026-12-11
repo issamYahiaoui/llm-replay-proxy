@@ -9,11 +9,11 @@
     ["@semantic-release/release-notes-generator", { "preset": "conventionalcommits" }],
     ["@semantic-release/changelog", { "changelogFile": "CHANGELOG.md", "changelogTitle": "# Changelog" }],
     ["@semantic-release/exec", {
-      "prepareCmd": "echo ${nextRelease.version} > VERSION && make dist VERSION=${nextRelease.version} && make demo",
+      "prepareCmd": "echo ${nextRelease.version} > VERSION && ./scripts/pin-action-version.sh ${nextRelease.version} && make dist VERSION=${nextRelease.version} && make demo",
       "successCmd": "echo \"version=${nextRelease.version}\" >> \"$GITHUB_OUTPUT\""
     }],
     ["@semantic-release/git", {
-      "assets": ["CHANGELOG.md", "VERSION", "assets/demo.gif", "assets/demo.png", "docs/walkthrough.mp4"],
+      "assets": ["CHANGELOG.md", "VERSION", "README.md", "assets/demo.gif", "assets/demo.png", "docs/walkthrough.mp4"],
       "message": "chore(release): ${nextRelease.version} [skip ci]\n\n${nextRelease.notes}"
     }],
     ["@semantic-release/github", {

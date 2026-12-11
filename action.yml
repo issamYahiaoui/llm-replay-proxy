@@ -28,6 +28,9 @@ inputs:
   redact:
     description: "PATH=REGEX rules that replace private data in request bodies, one per line."
     default: ""
+  binary:
+    description: "auto (release binary, else build from source), release (release binary or fail) or source (always build; needs no release)."
+    default: "auto"
 outputs:
   url:
     description: "Base URL of the running proxy, e.g. http://127.0.0.1:8787"
@@ -35,17 +38,43 @@ outputs:
 runs:
   using: composite
   steps:
+    - id: release
+      if: inputs.binary != 'source'
+      shell: bash
+      env:
+        TAPE_BINARY: ${{ inputs.binary }}
+        TAPE_RELEASE_REPO: ${{ github.action_repository || 'issamYahiaoui/llm-replay-proxy' }}
+      run: |
+        case "$TAPE_BINARY" in
+          auto | release) ;;
+          *) echo "::error title=Tape::binary must be auto, release or source, got '$TAPE_BINARY'"; exit 1 ;;
+        esac
+        if "$GITHUB_ACTION_PATH/scripts/install-release.sh" "$RUNNER_TEMP/tape-bin"; then
+          echo "installed=true" >> "$GITHUB_OUTPUT"
+        elif [ "$TAPE_BINARY" = release ]; then
+          echo "::error title=Tape::No verified release binary for this version and platform."
+          exit 1
+        else
+          echo "::notice title=Tape::No release binary for this version and platform; building from source."
+          echo "installed=false" >> "$GITHUB_OUTPUT"
+        fi
     - id: go
+      if: steps.release.outputs.installed != 'true'
       shell: bash
       run: |
         if command -v go >/dev/null 2>&1; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "present=false" >> "$GITHUB_OUTPUT"; fi
-    - if: steps.go.outputs.present != 'true'
+    - if: steps.release.outputs.installed != 'true' && steps.go.outputs.present != 'true'
       uses: actions/setup-go@v7.1.0
       with:
         go-version-file: ${{ github.action_path }}/go.mod
         cache: false
-    - shell: bash
-      run: go build -C "$GITHUB_ACTION_PATH" -trimpath -o "$RUNNER_TEMP/tape" ./cmd/tape
+    - if: steps.release.outputs.installed != 'true'
+      shell: bash
+      run: |
+        ext=""
+        [ "$RUNNER_OS" = Windows ] && ext=".exe"
+        mkdir -p "$RUNNER_TEMP/tape-bin"
+        go build -C "$GITHUB_ACTION_PATH" -trimpath -o "$RUNNER_TEMP/tape-bin/tape$ext" ./cmd/tape
     - id: start
       shell: bash
       env:
@@ -59,7 +88,7 @@ runs:
         TAPE_PORT: ${{ inputs.port }}
       run: |
         url="http://127.0.0.1:${TAPE_PORT}"
-        TAPE_LISTEN="127.0.0.1:${TAPE_PORT}" nohup "$RUNNER_TEMP/tape" serve > "$RUNNER_TEMP/tape.log" 2>&1 &
+        TAPE_LISTEN="127.0.0.1:${TAPE_PORT}" nohup "$RUNNER_TEMP/tape-bin/tape" serve > "$RUNNER_TEMP/tape.log" 2>&1 &
         for _ in $(seq 100); do
           if curl -fs "$url/__tape/health" >/dev/null; then break; fi
           sleep 0.1
@@ -67,4 +96,4 @@ runs:
         curl -fsS "$url/__tape/health" || { cat "$RUNNER_TEMP/tape.log"; exit 1; }
         echo "url=$url" >> "$GITHUB_OUTPUT"
         echo "TAPE_URL=$url" >> "$GITHUB_ENV"
-        echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+        echo "$RUNNER_TEMP/tape-bin" >> "$GITHUB_PATH"

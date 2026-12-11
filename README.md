@@ -46,7 +46,7 @@ Point the SDK at Tape: `base_url="http://127.0.0.1:8787/v1"` for OpenAI-compatib
 In GitHub Actions:
 
 ```yaml
-- uses: issamYahiaoui/llm-replay-proxy@v0
+- uses: issamYahiaoui/llm-replay-proxy@v0.10.0
   with:
     tapes: tapes            # sets $TAPE_URL and puts `tape` on PATH
 - run: tape lint tapes      # fails on a broken tape, a leaked key or a duplicate
@@ -55,6 +55,12 @@ In GitHub Actions:
 ```
 
 If you recorded with `--redact`, pass the same rules as the action's `redact` input, one per line.
+
+The action downloads the release archive for its own version, checks it against the release's
+`checksums.txt` and starts it, so the job needs no Go toolchain and starts in a few seconds. When no
+archive matches (a fork without releases, a private copy, an unreleased commit, an unsupported
+platform) it builds from source instead. `binary: release` fails instead of building;
+`binary: source` always builds the referenced commit.
 
 ## The headline number
 
@@ -310,6 +316,10 @@ block or the theme icon leaves the page's left or right edge, or a gap leaves th
   Tape cannot find it without a rule. The rule runs on the tape and on the incoming request
   alike, so a redacted tape still matches, at the cost of not telling apart two prompts that
   differ only in redacted text. ([ADR 0010](docs/adr/0010-body-redaction-rules.md))
+- **The action runs the released binary, verified.** Building from source cost about 20 s and
+  a Go setup in every job. The action takes the archive for its own `VERSION`, checks it against
+  the release checksums and falls back to a source build when that fails, so a fork or an
+  unreleased commit still works. ([ADR 0011](docs/adr/0011-action-uses-release-binaries.md))
 - **No third-party Go modules by default.** The default binary links only the standard library;
   logs use `log/slog`. OpenTelemetry lives behind the `otel` build tag, and CI checks that the
   default binary stays dependency-free. ([ADR 0001](docs/adr/0001-single-go-binary-ports-and-adapters.md), [ADR 0006](docs/adr/0006-opentelemetry-behind-a-build-tag.md))
