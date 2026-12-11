@@ -72,6 +72,8 @@ jobs:
       - run: go tool cover -func=coverage.out | tail -1
       - name: Tests of the otel build, incl. the OTLP integration test
         run: go test -race -count=1 -tags otel ./...
+      - name: Tests of the action's release download
+        run: ./scripts/test-install-release.sh
 
   examples:
     name: Examples (Python, TypeScript, Go) via the GitHub Action
@@ -93,6 +95,8 @@ jobs:
         uses: ./
         with:
           tapes: examples/tapes
+          # Build this commit's code, not the last release.
+          binary: source
           # Matches nothing in the example tapes; checks that the input is accepted.
           redact: |
             messages.*.content=[\w.+-]+@[\w-]+\.[\w.]+
@@ -112,6 +116,34 @@ jobs:
           pnpm test
       - name: Tape report (fails if any request had no tape)
         run: tape report --url "${{ steps.tape.outputs.url }}" --strict
+
+  action-release:
+    name: Action on a runner without Go (release binary)
+    runs-on: ubuntu-latest
+    # A plain Debian image with curl: no Go toolchain, unlike the hosted runner.
+    container: buildpack-deps:bookworm-curl
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Go is not installed
+        run: "! command -v go"
+      - id: clock
+        run: echo "start=$(date +%s%N)" >> "$GITHUB_OUTPUT"
+      - name: Start Tape from the release binary
+        id: tape
+        uses: ./
+        with:
+          tapes: examples/tapes
+          binary: release
+      - name: Took under 5 s and replays a tape
+        env:
+          START: ${{ steps.clock.outputs.start }}
+          URL: ${{ steps.tape.outputs.url }}
+        run: |
+          ms=$(( ($(date +%s%N) - START) / 1000000 ))
+          echo "action took ${ms} ms"
+          [ "$ms" -lt 5000 ]
+          [ "$(tape version)" = "$(cat VERSION)" ]
+          curl -fsS "$URL/v1/chat/completions" -d '{"model":"example-model","stream":true,"messages":[{"role":"user","content":"What does Tape do?"}]}' | grep -q '\[DONE\]'
 
   playground:
     name: Browser playground (WebAssembly + Playwright)
