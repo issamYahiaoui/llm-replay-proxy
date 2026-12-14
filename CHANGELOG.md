@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.11.1](https://github.com/issamYahiaoui/llm-replay-proxy/compare/v0.11.0...v0.11.1) (2026-12-14)
+
+### Bug Fixes
+
+* **tape:** keep empty streams and reject tapes that cannot be written back ([8bc2364](https://github.com/issamYahiaoui/llm-replay-proxy/commit/8bc23642836e2ba94bd827cc05a7bd3a8bb2e926))
+
 ## [0.11.0](https://github.com/issamYahiaoui/llm-replay-proxy/compare/v0.10.0...v0.11.0) (2026-12-11)
 
 ### Features
