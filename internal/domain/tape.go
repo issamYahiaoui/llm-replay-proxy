@@ -97,7 +97,9 @@ type responseFile struct {
 	LatencyMS  float64     `json:"latency_ms"`
 	Body       *string     `json:"body,omitempty"`
 	BodyBase64 *string     `json:"body_base64,omitempty"`
-	Chunks     []chunkFile `json:"chunks,omitempty"`
+	// omitzero, not omitempty: a stream that sent no chunks is written as
+	// "chunks": [] so it still reads back as a stream.
+	Chunks []chunkFile `json:"chunks,omitzero"`
 }
 
 type chunkFile struct {
@@ -130,6 +132,10 @@ func Decode(name string, data []byte) (Tape, error) {
 	}
 	if f.Version != FormatVersion {
 		return Tape{}, fmt.Errorf("%w %s: version %d, want %d", ErrInvalidTape, name, f.Version, FormatVersion)
+	}
+	if y := f.RecordedAt.UTC().Year(); y < 0 || y > 9999 {
+		return Tape{}, fmt.Errorf("%w %s: recorded_at %s is outside years 0 to 9999 in UTC",
+			ErrInvalidTape, name, f.RecordedAt.Format(time.RFC3339))
 	}
 	req, err := decodeRequest(f.Request)
 	if err != nil {
@@ -202,10 +208,18 @@ func encodeResponse(r Response) responseFile {
 }
 
 func decodeResponse(f responseFile) (Response, error) {
-	r := Response{Status: f.Status, Headers: f.Headers, Latency: fromMillis(f.LatencyMS)}
+	latency, err := fromMillis(f.LatencyMS)
+	if err != nil {
+		return Response{}, fmt.Errorf("response latency_ms: %w", err)
+	}
+	r := Response{Status: f.Status, Headers: f.Headers, Latency: latency}
 	if f.Chunks != nil {
 		r.Chunks = make([]Chunk, len(f.Chunks))
 		for i, c := range f.Chunks {
+			delay, err := fromMillis(c.DelayMS)
+			if err != nil {
+				return Response{}, fmt.Errorf("chunk %d delay_ms: %w", i, err)
+			}
 			data := []byte(c.Data)
 			if c.DataBase64 != "" {
 				b, err := base64.StdEncoding.DecodeString(c.DataBase64)
@@ -214,7 +228,7 @@ func decodeResponse(f responseFile) (Response, error) {
 				}
 				data = b
 			}
-			r.Chunks[i] = Chunk{Delay: fromMillis(c.DelayMS), Data: data}
+			r.Chunks[i] = Chunk{Delay: delay, Data: data}
 		}
 		return r, nil
 	}
@@ -236,6 +250,13 @@ func millis(d time.Duration) float64 {
 	return float64(d.Microseconds()) / 1000
 }
 
-func fromMillis(ms float64) time.Duration {
-	return time.Duration(ms * float64(time.Millisecond)).Round(time.Microsecond)
+// maxMillis bounds a delay or latency so it converts to a time.Duration
+// without overflow. A day is far longer than any real response.
+const maxMillis = float64(24 * time.Hour / time.Millisecond)
+
+func fromMillis(ms float64) (time.Duration, error) {
+	if ms < -maxMillis || ms > maxMillis {
+		return 0, fmt.Errorf("%g ms is outside ±24 h", ms)
+	}
+	return time.Duration(ms * float64(time.Millisecond)).Round(time.Microsecond), nil
 }
