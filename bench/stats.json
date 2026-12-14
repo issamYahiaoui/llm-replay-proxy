@@ -1,15 +1,15 @@
 {
-  "go_source_lines": 3912,
+  "go_source_lines": 3928,
   "go_source_files": 34,
-  "go_test_lines": 2635,
+  "go_test_lines": 2791,
   "example_lines": {
     "Go": 61,
     "Python": 14,
     "TypeScript": 19
   },
-  "tests": 95,
-  "coverage_percent": 91.7,
-  "test_wall_seconds": 5.6,
+  "tests": 97,
+  "coverage_percent": 92.3,
+  "test_wall_seconds": 8.4,
   "direct_runtime_dependencies": 0,
   "direct_runtime_dependencies_otel_build": 7,
   "binary_bytes": 7270562,

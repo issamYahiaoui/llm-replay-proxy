@@ -73,10 +73,10 @@ platform) it builds from source instead. `binary: release` fails instead of buil
 <!-- STATS:START -->
 | What | Number | How it was measured |
 |---|---|---|
-| Go source | 3,912 lines in 34 files | `scc`, code lines in `cmd/ internal/ tools/`, tests excluded |
-| Go tests | 2,635 lines | `scc`, code lines in `*_test.go` |
+| Go source | 3,928 lines in 34 files | `scc`, code lines in `cmd/ internal/ tools/`, tests excluded |
+| Go tests | 2,791 lines | `scc`, code lines in `*_test.go` |
 | Examples | Python 14, TypeScript 19, Go 61 lines | `scc`, code lines in `examples/` |
-| Tests | 95 tests, 91.7% statement coverage, 5.6 s wall time | `go test -tags otel -coverpkg=./internal/... ./...` |
+| Tests | 97 tests, 92.3% statement coverage, 8.4 s wall time | `go test -tags otel -coverpkg=./internal/... ./...` |
 | Direct runtime dependencies | 0 in the default binary, 7 with `-tags otel` | modules imported by `./cmd/tape` and its packages (`go list -deps`) |
 | Binary size | 7.3 MB | `tape`, linux/amd64, go1.26.11, `-trimpath -ldflags "-s -w"` |
 | Overhead per request (passthrough) | p50 131 µs, p95 367 µs | `make bench`, 200 runs after 20 warm-up |
@@ -215,6 +215,10 @@ matches a rule is a `private` finding that names the rule, never the text. It re
 `--ignore`, `--secret-headers` and `--redact` (and their `TAPE_*` variables) like `serve`, so
 pass the same values; `--json`
 prints the report as JSON. It exits 1 on any finding and 0 on a clean directory.
+
+A file that does not decode is one that is not tape JSON, has an unknown `version`, holds broken
+base64, a `recorded_at` outside the years 0 to 9999 in UTC, or a delay or latency beyond ±24
+hours. A stream that sent no chunks is written as `"chunks": []` and stays a stream when read back.
 
 ```console
 $ tape lint tapes
@@ -365,6 +369,11 @@ Use Tape when you want the stream your code saw, byte for byte, in more than one
 ## Contributing
 
 Bug reports and ideas are welcome in [issues](https://github.com/issamYahiaoui/llm-replay-proxy/issues). Changes per release are in [`CHANGELOG.md`](CHANGELOG.md).
+
+`make lint typecheck test` runs the checks CI runs. Tapes are edited by hand, so the tape decoder
+and the request matcher have fuzz tests: `make fuzz` runs each for 60 s (`FUZZTIME=5m make fuzz`
+for longer), and CI runs both on every pull request. A failing input is saved under
+`internal/domain/testdata/fuzz/`; commit it with the fix so `go test` replays it from then on.
 
 <!-- SERIES:START -->
 ## Part of a series
