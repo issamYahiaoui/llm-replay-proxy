@@ -3,7 +3,7 @@ LDFLAGS := -s -w -X github.com/issamYahiaoui/llm-replay-proxy/internal/cli.Versi
 SCC ?= $(shell go env GOPATH)/bin/scc
 export SCC
 
-.PHONY: lint-tapes providers playground e2e dev build build-otel obs-check test lint typecheck examples record-examples tools bench stats stats-check dist demo site docker
+.PHONY: fuzz lint-tapes providers playground e2e dev build build-otel obs-check test lint typecheck examples record-examples tools bench stats stats-check dist demo site docker
 
 ## dev: run the proxy replaying the example tapes on :8787
 dev:
@@ -21,6 +21,12 @@ test:
 	go test -race -count=1 ./...
 	go test -race -count=1 -tags otel ./...
 	./scripts/test-install-release.sh
+
+## fuzz: fuzz the tape decoder and the request matcher, FUZZTIME each (crashers land in testdata/fuzz)
+FUZZTIME ?= 60s
+fuzz:
+	go test -run '^$$' -fuzz '^FuzzDecode$$' -fuzztime $(FUZZTIME) ./internal/domain/
+	go test -run '^$$' -fuzz '^FuzzMatcherCanonical$$' -fuzztime $(FUZZTIME) ./internal/domain/
 
 lint:
 	@test -z "$$(gofmt -l .)" || (gofmt -l . && exit 1)

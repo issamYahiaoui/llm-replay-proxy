@@ -75,6 +75,27 @@ jobs:
       - name: Tests of the action's release download
         run: ./scripts/test-install-release.sh
 
+  fuzz:
+    name: Fuzz ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [FuzzDecode, FuzzMatcherCanonical]
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Fuzz for 60 s
+        run: go test -run '^$' -fuzz '^${{ matrix.target }}$' -fuzztime 60s ./internal/domain/
+      - name: Keep the failing input
+        if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: fuzz-${{ matrix.target }}
+          path: internal/domain/testdata/fuzz/
+
   examples:
     name: Examples (Python, TypeScript, Go) via the GitHub Action
     runs-on: ubuntu-latest
