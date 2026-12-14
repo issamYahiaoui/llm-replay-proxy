@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"version\":1,\"response\":{\"latency_ms\":1e300,\"body_base64\":\"AA==\"}}")

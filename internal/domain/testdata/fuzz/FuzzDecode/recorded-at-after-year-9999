@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"version\":1,\"recorded_at\":\"9999-12-31T23:59:59-23:59\"}")

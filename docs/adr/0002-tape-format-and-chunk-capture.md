@@ -21,6 +21,12 @@ events in one read, or a UTF-8 character split across reads.
   client's `Accept-Encoding` is not forwarded.
 - Request bodies that are JSON are stored as JSON. They are used for matching only, so
   whitespace is not kept.
+- A stream that sent no chunks is written as `"chunks": []`, so it reads back as a stream and
+  not as an empty plain body.
+- Decoding rejects values that could not be written back: a `recorded_at` outside the years 0
+  to 9999 in UTC, and a delay or latency beyond ±24 hours, which would overflow a Go duration.
+  Any file that decodes encodes again to the same tape; fuzz tests check this and that decoding
+  and matching never panic, whatever a hand-edited file holds.
 
 ## Consequences
 

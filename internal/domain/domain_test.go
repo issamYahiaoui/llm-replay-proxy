@@ -1,6 +1,7 @@
 package domain_test
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -70,6 +71,37 @@ func TestDecodeNonStreamBodyAndBadVersion(t *testing.T) {
 	}
 	if _, err := domain.Decode("t", []byte(`not json`)); err == nil {
 		t.Fatal("want error for invalid json")
+	}
+}
+
+func TestEmptyStreamStaysAStream(t *testing.T) {
+	in := domain.Tape{
+		Request:  domain.Request{Method: "POST", Path: "/v1/chat/completions"},
+		Response: domain.Response{Status: 200, Chunks: []domain.Chunk{}},
+	}
+	enc, err := domain.Encode(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(enc), `"chunks": []`) {
+		t.Fatalf("empty stream not written as chunks: []\n%s", enc)
+	}
+	out, err := domain.Decode("t", enc)
+	if err != nil || !out.Response.Streamed() || len(out.Response.Chunks) != 0 {
+		t.Fatalf("got %+v, %v", out.Response, err)
+	}
+}
+
+func TestDecodeRejectsValuesThatCannotBeWrittenBack(t *testing.T) {
+	for _, data := range []string{
+		`{"version":1,"recorded_at":"9999-12-31T23:59:59-23:59"}`,
+		`{"version":1,"recorded_at":"0000-01-01T00:00:00+01:00"}`,
+		`{"version":1,"response":{"latency_ms":1e300}}`,
+		`{"version":1,"response":{"chunks":[{"delay_ms":-1e20}]}}`,
+	} {
+		if _, err := domain.Decode("t", []byte(data)); !errors.Is(err, domain.ErrInvalidTape) {
+			t.Errorf("%s: got %v, want ErrInvalidTape", data, err)
+		}
 	}
 }
 
