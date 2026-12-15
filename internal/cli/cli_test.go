@@ -202,3 +202,25 @@ func TestServeRecordReplayAndReport(t *testing.T) {
 		t.Fatalf("report file: %s %v", data, err)
 	}
 }
+
+func TestParseServeKeepEncoding(t *testing.T) {
+	cfg, err := ParseServe(nil, fakeEnv(nil), io.Discard)
+	if err != nil || cfg.KeepEncoding {
+		t.Fatalf("default must be off: %v %v", cfg.KeepEncoding, err)
+	}
+	cfg, err = ParseServe([]string{"--keep-encoding"}, fakeEnv(nil), io.Discard)
+	if err != nil || !cfg.KeepEncoding {
+		t.Fatalf("flag: %v %v", cfg.KeepEncoding, err)
+	}
+	cfg, err = ParseServe(nil, fakeEnv(map[string]string{"TAPE_KEEP_ENCODING": "true"}), io.Discard)
+	if err != nil || !cfg.KeepEncoding {
+		t.Fatalf("env: %v %v", cfg.KeepEncoding, err)
+	}
+	cfg, err = ParseServe([]string{"--keep-encoding=false"}, fakeEnv(map[string]string{"TAPE_KEEP_ENCODING": "1"}), io.Discard)
+	if err != nil || cfg.KeepEncoding {
+		t.Fatalf("flag overrides env: %v %v", cfg.KeepEncoding, err)
+	}
+	if _, err := ParseServe(nil, fakeEnv(map[string]string{"TAPE_KEEP_ENCODING": "yes please"}), io.Discard); err == nil {
+		t.Fatal("want an error for an invalid TAPE_KEEP_ENCODING")
+	}
+}

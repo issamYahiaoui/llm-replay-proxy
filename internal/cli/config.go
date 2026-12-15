@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/issamYahiaoui/llm-replay-proxy/internal/application"
@@ -28,6 +29,9 @@ type Config struct {
 	RedactRules   []domain.RedactRule
 	ReportFile    string
 	LogFormat     string
+	// KeepEncoding lets the upstream answer gzip or deflate and keeps the
+	// compressed bytes on tape and in replay.
+	KeepEncoding bool
 }
 
 // env reads TAPE_<NAME>, falling back to def.
@@ -38,8 +42,25 @@ func env(getenv func(string) string, name, def string) string {
 	return def
 }
 
+// envBool reads TAPE_<NAME> as a boolean; unset is false.
+func envBool(getenv func(string) string, name string) (bool, error) {
+	v := strings.TrimSpace(getenv("TAPE_" + name))
+	if v == "" {
+		return false, nil
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		return false, fmt.Errorf("TAPE_%s %q: want true or false", name, v)
+	}
+	return b, nil
+}
+
 // ParseServe parses flags, with TAPE_* environment variables as defaults.
 func ParseServe(args []string, getenv func(string) string, stderr io.Writer) (Config, error) {
+	keepDefault, err := envBool(getenv, "KEEP_ENCODING")
+	if err != nil {
+		return Config{}, err
+	}
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	mode := fs.String("mode", env(getenv, "MODE", "replay"), "replay, record, record-missing or passthrough (TAPE_MODE)")
@@ -53,6 +74,7 @@ func ParseServe(args []string, getenv func(string) string, stderr io.Writer) (Co
 	secrets := fs.String("secret-headers", env(getenv, "SECRET_HEADERS", ""), "extra headers to scrub, comma-separated (TAPE_SECRET_HEADERS)")
 	redact := redactFlag(fs, getenv)
 	report := fs.String("report-file", env(getenv, "REPORT_FILE", ""), "write the JSON report here on shutdown (TAPE_REPORT_FILE)")
+	keepEncoding := fs.Bool("keep-encoding", keepDefault, "forward Accept-Encoding (gzip, deflate) and keep compressed bytes on tape and in replay (TAPE_KEEP_ENCODING)")
 	logFormat := fs.String("log", env(getenv, "LOG", "text"), "log format: text or json (TAPE_LOG)")
 	if err := fs.Parse(args); err != nil {
 		return Config{}, err
@@ -64,6 +86,7 @@ func ParseServe(args []string, getenv func(string) string, stderr io.Writer) (Co
 	if err != nil {
 		return Config{}, err
 	}
+	cfg.KeepEncoding = *keepEncoding
 	if cfg.Routes, err = buildRoutes(routes.specs, *upstream); err != nil {
 		return Config{}, err
 	}

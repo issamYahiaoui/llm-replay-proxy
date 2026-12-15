@@ -339,6 +339,9 @@ func (p *Proxy) relayChunks(body io.Reader, sink ResponseSink, last time.Time) (
 }
 
 func (p *Proxy) save(ctx context.Context, t domain.Tape) error {
+	if err := p.scrubber.CheckEncoded(t); err != nil {
+		return fmt.Errorf("tape not saved for %s %s: %w", t.Request.Method, t.Request.Path, err)
+	}
 	t = p.scrubber.Tape(t)
 	fp := domain.ScopedName(t.Request.Scope, p.matcher.Fingerprint(t.Request))
 	p.mu.Lock()
