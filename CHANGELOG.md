@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/issamYahiaoui/llm-replay-proxy/compare/v0.11.1...v0.12.0) (2026-12-15)
+
+### Features
+
+* **domain:** decode gzip and deflate bodies and check them for secrets ([74cc7a5](https://github.com/issamYahiaoui/llm-replay-proxy/commit/74cc7a50f48aaa395e147fa1a043beadce05a1ab))
+* keep the upstream Content-Encoding with --keep-encoding ([50e1b3c](https://github.com/issamYahiaoui/llm-replay-proxy/commit/50e1b3c881414f139bb3932540f50258b3684e0a))
+
 ## [0.11.1](https://github.com/issamYahiaoui/llm-replay-proxy/compare/v0.11.0...v0.11.1) (2026-12-14)
 
 ### Bug Fixes
