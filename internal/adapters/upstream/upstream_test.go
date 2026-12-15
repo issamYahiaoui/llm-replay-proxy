@@ -81,3 +81,27 @@ func TestRouterStripsPrefixAndPicksUpstream(t *testing.T) {
 		t.Fatal("unknown route: want error")
 	}
 }
+
+func TestKeepEncodingForwardsOnlyReadableCodings(t *testing.T) {
+	got := make(chan string, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		got <- r.Header.Get("Accept-Encoding")
+	}))
+	defer srv.Close()
+	for in, want := range map[string]string{"gzip, br": "gzip", "br, zstd": ""} {
+		up, err := upstream.New(srv.URL, upstream.KeepEncoding())
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := up.Send(t.Context(), domain.Request{
+			Method: "GET", Path: "/", Headers: http.Header{"Accept-Encoding": {in}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if g := <-got; g != want {
+			t.Fatalf("%q: upstream saw %q, want %q", in, g, want)
+		}
+	}
+}

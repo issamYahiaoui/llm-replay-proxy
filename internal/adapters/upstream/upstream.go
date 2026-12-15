@@ -15,21 +15,35 @@ import (
 
 // HTTP forwards requests to a base URL.
 type HTTP struct {
-	base   *url.URL
-	client *http.Client
+	base         *url.URL
+	client       *http.Client
+	keepEncoding bool
 }
+
+// Option configures an upstream.
+type Option func(*HTTP)
+
+// KeepEncoding forwards the client's Accept-Encoding, limited to the codings
+// Tape can decode, so the upstream may answer compressed and the client gets
+// the compressed bytes unchanged. See ADR 0012.
+func KeepEncoding() Option { return func(h *HTTP) { h.keepEncoding = true } }
 
 // New returns an upstream for baseURL, for example https://api.openai.com.
 // A path on the base URL is prefixed to every request path.
-func New(baseURL string) (*HTTP, error) {
+func New(baseURL string, opts ...Option) (*HTTP, error) {
 	u, err := url.Parse(baseURL)
 	if err != nil || u.Scheme == "" || u.Host == "" {
 		return nil, fmt.Errorf("upstream %q: want an absolute http(s) URL", baseURL)
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
-	// The proxy asks for identity encoding so tapes stay readable; see ADR 0002.
+	// Never decompress: by default the proxy asks for identity encoding so
+	// tapes stay readable (ADR 0002); with KeepEncoding the bytes pass as-is.
 	transport.DisableCompression = true
-	return &HTTP{base: u, client: &http.Client{Transport: transport}}, nil
+	h := &HTTP{base: u, client: &http.Client{Transport: transport}}
+	for _, o := range opts {
+		o(h)
+	}
+	return h, nil
 }
 
 // Send forwards r with its original headers, minus hop-by-hop ones.
@@ -47,8 +61,12 @@ func (h *HTTP) Send(ctx context.Context, r domain.Request) (*application.Upstrea
 			req.Header.Add(k, v)
 		}
 	}
+	accept := domain.ReadableAcceptEncoding(r.Headers.Values("Accept-Encoding"))
 	for _, k := range []string{"Connection", "Keep-Alive", "Te", "Trailer", "Transfer-Encoding", "Upgrade", "Accept-Encoding", "Proxy-Authorization"} {
 		req.Header.Del(k)
+	}
+	if h.keepEncoding && accept != "" {
+		req.Header.Set("Accept-Encoding", accept)
 	}
 	req.Host = h.base.Host
 	resp, err := h.client.Do(req)
@@ -67,11 +85,11 @@ type Router struct {
 	upstreams map[string]*HTTP
 }
 
-// NewRouter builds one HTTP upstream per route.
-func NewRouter(routes domain.Routes) (*Router, error) {
+// NewRouter builds one HTTP upstream per route, each with opts.
+func NewRouter(routes domain.Routes, opts ...Option) (*Router, error) {
 	r := &Router{routes: routes, upstreams: make(map[string]*HTTP, len(routes))}
 	for _, rt := range routes {
-		up, err := New(rt.Upstream)
+		up, err := New(rt.Upstream, opts...)
 		if err != nil {
 			return nil, err
 		}

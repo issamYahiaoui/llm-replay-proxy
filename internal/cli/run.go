@@ -94,7 +94,7 @@ func serve(args []string, stderr io.Writer) error {
 		return fmt.Errorf("listen: %w", err)
 	}
 	srv := &http.Server{Handler: api.New(proxy, log), ReadHeaderTimeout: 10 * time.Second}
-	log.Info("tape listening", "addr", ln.Addr().String(), "mode", cfg.Mode, "tapes", cfg.Dir, "upstream", cfg.Upstream, "routes", routeNames(cfg.Routes), "timing", cfg.Timing.String(), "redact_rules", len(cfg.RedactRules))
+	log.Info("tape listening", "addr", ln.Addr().String(), "mode", cfg.Mode, "tapes", cfg.Dir, "upstream", cfg.Upstream, "routes", routeNames(cfg.Routes), "timing", cfg.Timing.String(), "redact_rules", len(cfg.RedactRules), "keep_encoding", cfg.KeepEncoding)
 
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
@@ -138,7 +138,11 @@ func buildProxy(ctx context.Context, cfg Config, tel application.Telemetry, log 
 		Timing:        cfg.Timing,
 	}
 	if cfg.Mode.UsesUpstream() {
-		up, err := upstream.NewRouter(cfg.Routes)
+		var opts []upstream.Option
+		if cfg.KeepEncoding {
+			opts = append(opts, upstream.KeepEncoding())
+		}
+		up, err := upstream.NewRouter(cfg.Routes, opts...)
 		if err != nil {
 			return nil, err
 		}
