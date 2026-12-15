@@ -34,5 +34,5 @@ events in one read, or a UTF-8 character split across reads.
   flushes are a few milliseconds apart (the usual case for token streams). Two flushes that land
   in one TCP read are recorded as one chunk, which is also what a client reading the same
   connection would have seen.
-- Tapes recorded through Tape replay compressed-free. A test that checks `Content-Encoding`
-  would see a difference.
+- Tapes recorded through Tape replay compressed-free by default. A test that checks
+  `Content-Encoding` records with `--keep-encoding` instead (ADR 0012).

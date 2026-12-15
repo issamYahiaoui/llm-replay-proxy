@@ -73,10 +73,10 @@ platform) it builds from source instead. `binary: release` fails instead of buil
 <!-- STATS:START -->
 | What | Number | How it was measured |
 |---|---|---|
-| Go source | 3,928 lines in 34 files | `scc`, code lines in `cmd/ internal/ tools/`, tests excluded |
-| Go tests | 2,791 lines | `scc`, code lines in `*_test.go` |
+| Go source | 4,082 lines in 35 files | `scc`, code lines in `cmd/ internal/ tools/`, tests excluded |
+| Go tests | 3,104 lines | `scc`, code lines in `*_test.go` |
 | Examples | Python 14, TypeScript 19, Go 61 lines | `scc`, code lines in `examples/` |
-| Tests | 97 tests, 92.3% statement coverage, 8.4 s wall time | `go test -tags otel -coverpkg=./internal/... ./...` |
+| Tests | 110 tests, 92.6% statement coverage, 5.8 s wall time | `go test -tags otel -coverpkg=./internal/... ./...` |
 | Direct runtime dependencies | 0 in the default binary, 7 with `-tags otel` | modules imported by `./cmd/tape` and its packages (`go list -deps`) |
 | Binary size | 7.3 MB | `tape`, linux/amd64, go1.26.11, `-trimpath -ldflags "-s -w"` |
 | Overhead per request (passthrough) | p50 131 µs, p95 367 µs | `make bench`, 200 runs after 20 warm-up |
@@ -202,6 +202,25 @@ JSON is left as it is, and a body a rule changes is stored as compact JSON with 
 Pass the same rules to `serve` in replay mode as you recorded with; a rule added later makes old
 tapes miss until they are re-recorded, and `tape lint --redact …` lists them.
 
+**Compressed responses.** By default Tape asks the upstream for identity encoding, so tapes
+stay readable and a client always gets an uncompressed answer. A client that tests its own gzip
+handling can record with `--keep-encoding` (or `TAPE_KEEP_ENCODING=true`): the proxy forwards the
+client's `Accept-Encoding`, limited to `gzip` and `deflate`, and stores what the upstream sends
+as it arrived. Compressed bytes are not valid UTF-8, so they land in `body_base64` or in each
+chunk's `data_base64`, and the tape keeps the `Content-Encoding` header. Replay needs no flag: it
+sends the same compressed bytes, chunk by chunk, with the same header.
+
+```sh
+tape serve --mode record --upstream https://api.openai.com --keep-encoding
+```
+
+Scrubbing cannot edit compressed bytes without changing them, so before saving Tape decodes the
+response and checks it. If the answer holds a secret or text a `--redact` rule matched in the
+request, the client still gets its response but no tape is written, and the log says why; record
+that request without `--keep-encoding`. `tape lint` decodes compressed tapes the same way.
+Codings other than `gzip` and `deflate` (`br`, `zstd`) are never offered to the upstream, since
+Tape could not check them. Telemetry does not see token counts in a compressed answer.
+
 **Report.** `GET /__tape/report` (or `tape report`) lists tapes used, unused and missing.
 The same report is printed when the proxy stops, and `--report-file` writes it as JSON.
 
@@ -239,6 +258,7 @@ tape: 2 finding(s) in tapes
 | `--ignore` | `TAPE_IGNORE` | `user,metadata` |
 | `--secret-headers` | `TAPE_SECRET_HEADERS` | none (added to the defaults) |
 | `--redact` | `TAPE_REDACT` | none; `PATH=REGEX`, repeatable (one per line in the env) |
+| `--keep-encoding` | `TAPE_KEEP_ENCODING` | off; forward `Accept-Encoding` (gzip, deflate) and keep compressed bytes |
 | `--report-file` | `TAPE_REPORT_FILE` | none |
 | `--log` | `TAPE_LOG` | `text` (`json` for structured logs) |
 
@@ -306,8 +326,10 @@ block or the theme icon leaves the page's left or right edge, or a gap leaves th
 - **Chunks are upstream reads.** Tape keeps what arrived on the wire, not a re-split by event, so
   partial events and multi-event reads replay as they happened. Two flushes that arrive in one TCP
   read are one chunk. ([ADR 0002](docs/adr/0002-tape-format-and-chunk-capture.md))
-- **JSON tapes, identity encoding.** Tapes are readable in a pull-request diff. The proxy asks the
-  upstream not to gzip, so a compressed response is not what gets replayed.
+- **JSON tapes, identity encoding by default.** Tapes are readable in a pull-request diff. The
+  proxy asks the upstream not to compress. `--keep-encoding` keeps gzip or deflate bytes for
+  clients that test compression, and refuses to save a compressed answer that holds a secret
+  rather than alter its bytes. ([ADR 0012](docs/adr/0012-optional-content-encoding.md))
 - **Loud misses.** No fallback to the live API and no fuzzy match: a changed prompt fails with a
   diff. ([ADR 0003](docs/adr/0003-request-matching-and-loud-misses.md))
 - **Scopes by header, not by test name.** A test picks its tape subdirectory with
@@ -356,8 +378,8 @@ Use Tape when you want the stream your code saw, byte for byte, in more than one
   failures, use a mock server.
 - **Load or latency testing.** `original` timing replays recorded delays, not provider behaviour
   under load.
-- **Tests that check compression or exact request bytes.** Tape asks for identity encoding and
-  matches on a canonical form of the body.
+- **Tests that check exact request bytes, or `br` and `zstd` responses.** Tape matches on a
+  canonical form of the body, and `--keep-encoding` covers gzip and deflate only.
 - **Telemetry from release binaries.** Release archives are the dependency-free build. For
   OpenTelemetry, build with `-tags otel` or use the `obs` compose image. Tape knows no prices, so
   it exports tokens, not cost.
