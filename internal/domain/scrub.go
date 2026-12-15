@@ -2,6 +2,7 @@ package domain
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -88,6 +89,11 @@ func (s Scrubber) Tape(t Tape) Tape {
 	clean := func(b []byte) []byte { return replaceAll(redact(b, secrets), echoes, RedactedText) }
 	out.Request = req
 	out.Response.Headers = s.headersCopy(t.Response.Headers)
+	if t.Response.Encoded() {
+		// Replacing bytes inside compressed data would corrupt it. Callers
+		// check the decoded body with CheckEncoded before saving.
+		return out
+	}
 	out.Response.Body = clean(t.Response.Body)
 	if t.Response.Chunks != nil {
 		out.Response.Chunks = make([]Chunk, len(t.Response.Chunks))
@@ -191,6 +197,16 @@ func (s Scrubber) Leaks(t Tape) []string {
 		out = append(out, "request body")
 	}
 	out = append(out, s.headerLeaks("response", t.Response.Headers)...)
+	if t.Response.Encoded() {
+		body, err := t.Response.Decoded()
+		switch {
+		case err != nil:
+			out = append(out, "response body (cannot decode its Content-Encoding)")
+		case hasSecretPattern(body):
+			out = append(out, "response body (decoded)")
+		}
+		return out
+	}
 	if hasSecretPattern(t.Response.Body) {
 		out = append(out, "response body")
 	}
@@ -200,6 +216,30 @@ func (s Scrubber) Leaks(t Tape) []string {
 		}
 	}
 	return out
+}
+
+// ErrEncodedSecret is returned by CheckEncoded when a compressed response
+// holds a secret or private text that scrubbing would have removed.
+var ErrEncodedSecret = errors.New("compressed response holds a secret or redacted text")
+
+// CheckEncoded decodes a compressed response and reports whether scrubbing
+// would change it. Tape keeps compressed bytes exactly as received, so it
+// cannot remove a secret from them; the caller must not save such a tape.
+// It returns nil for a response without a content coding.
+func (s Scrubber) CheckEncoded(t Tape) error {
+	if !t.Response.Encoded() {
+		return nil
+	}
+	body, err := t.Response.Decoded()
+	if err != nil {
+		return err
+	}
+	plain := t
+	plain.Response = Response{Headers: http.Header{}, Body: body}
+	if !bytes.Equal(s.Tape(plain).Response.Body, body) {
+		return ErrEncodedSecret
+	}
+	return nil
 }
 
 func (s Scrubber) headerLeaks(side string, h http.Header) []string {
