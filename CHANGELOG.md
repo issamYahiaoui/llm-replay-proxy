@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.13.0](https://github.com/issamYahiaoui/llm-replay-proxy/compare/v0.12.0...v0.13.0) (2026-12-16)
+
+### Features
+
+* build a multi-arch image on release, push to GHCR when PUBLISH_IMAGE is true ([340d473](https://github.com/issamYahiaoui/llm-replay-proxy/commit/340d473cb6220246d58407fc46b6083f1842fad2))
+
 ## [0.12.0](https://github.com/issamYahiaoui/llm-replay-proxy/compare/v0.11.1...v0.12.0) (2026-12-15)
 
 ### Features
