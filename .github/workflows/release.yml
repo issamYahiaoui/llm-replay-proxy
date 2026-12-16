@@ -2,7 +2,9 @@ name: Release
 
 # Runs only after CI passed on main: semantic-release cuts the version,
 # writes CHANGELOG.md, regenerates the demo and attaches binaries; then the
-# static site is deployed to Cloudflare and smoke-tested.
+# static site is deployed to Cloudflare and smoke-tested, and the container
+# image is built for amd64 and arm64, smoke-tested, and pushed to GHCR only
+# when the PUBLISH_IMAGE repository variable is "true".
 on:
   workflow_run:
     workflows: [CI]
@@ -62,6 +64,66 @@ jobs:
           -p @semantic-release/github@12.0.11
           -p conventional-changelog-conventionalcommits@10.4.1
           semantic-release
+
+  image:
+    needs: release
+    if: needs.release.outputs.version != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      VERSION: ${{ needs.release.outputs.version }}
+      PUBLISH: ${{ vars.PUBLISH_IMAGE == 'true' }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: v${{ needs.release.outputs.version }}
+      - id: name
+        name: Image name (GHCR needs it in lower case)
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@v4.4.0
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@v4.4.1
+      - name: Build each platform into the local image store
+        run: |
+          for arch in amd64 arm64; do
+            docker buildx build --platform "linux/$arch" --load \
+              --build-arg VERSION="$VERSION" -t "tape:smoke-$arch" .
+          done
+      - name: Smoke test the amd64 image
+        run: ./scripts/smoke-image.sh tape:smoke-amd64 "$VERSION"
+      - name: Smoke test the arm64 image (emulated)
+        run: ./scripts/smoke-image.sh tape:smoke-arm64 "$VERSION" linux/arm64
+      - if: env.PUBLISH != 'true'
+        run: echo "::notice title=Image not pushed::Set the PUBLISH_IMAGE repository variable to true to push ${{ steps.name.outputs.image }}."
+      - if: env.PUBLISH == 'true'
+        uses: docker/login-action@v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - if: env.PUBLISH == 'true'
+        name: Push the multi-arch image
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: VERSION=${{ env.VERSION }}
+          tags: |
+            ${{ steps.name.outputs.image }}:${{ env.VERSION }}
+            ${{ steps.name.outputs.image }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ env.VERSION }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=MIT
+            org.opencontainers.image.description=Record LLM API traffic once, replay it byte for byte in tests.
+      - if: env.PUBLISH == 'true'
+        name: Smoke test the pushed image
+        run: ./scripts/smoke-image.sh "${{ steps.name.outputs.image }}:${{ env.VERSION }}" "$VERSION"
 
   deploy:
     needs: release

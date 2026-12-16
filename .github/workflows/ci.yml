@@ -193,13 +193,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
-      - run: docker build -t llm-replay-proxy:ci .
+      - run: docker build --build-arg VERSION="$(cat VERSION)" -t llm-replay-proxy:ci .
       - name: Smoke test the image
         run: |
-          docker run -d --name tape -p 8787:8787 -v "$PWD/examples/tapes:/tapes:ro" llm-replay-proxy:ci serve --mode replay
-          for _ in $(seq 50); do curl -fs http://127.0.0.1:8787/__tape/health && break; sleep 0.2; done
-          curl -fsS http://127.0.0.1:8787/v1/chat/completions -d '{"model":"example-model","stream":true,"messages":[{"role":"user","content":"What does Tape do?"}]}' | grep -q '\[DONE\]'
+          ./scripts/smoke-image.sh llm-replay-proxy:ci "$(cat VERSION)"
           docker images llm-replay-proxy:ci --format 'image size: {{.Size}}'
+      - uses: docker/setup-qemu-action@v4.4.0
+        with:
+          platforms: arm64
+      - name: Cross-build and smoke test the arm64 image (emulated)
+        run: |
+          docker build --platform linux/arm64 --build-arg VERSION="$(cat VERSION)" -t llm-replay-proxy:ci-arm64 .
+          ./scripts/smoke-image.sh llm-replay-proxy:ci-arm64 "$(cat VERSION)" linux/arm64
 
   obs:
     name: Observability stack (compose obs profile)

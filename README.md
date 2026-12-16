@@ -40,6 +40,13 @@ tape serve --mode replay
 tape serve --mode record-missing --upstream https://api.openai.com
 ```
 
+Or run the container image, built for amd64 and arm64 on every release (pushed to GHCR once
+the maintainers switch publishing on, see [ADR 0013](docs/adr/0013-container-image-on-ghcr.md)):
+
+```sh
+docker run --rm -p 8787:8787 -v "$PWD/tapes:/tapes" ghcr.io/issamyahiaoui/llm-replay-proxy serve --mode replay
+```
+
 Point the SDK at Tape: `base_url="http://127.0.0.1:8787/v1"` for OpenAI-compatible APIs,
 `base_url="http://127.0.0.1:8787"` for Anthropic-compatible ones. Nothing else changes in the test.
 
@@ -346,6 +353,10 @@ block or the theme icon leaves the page's left or right edge, or a gap leaves th
   a Go setup in every job. The action takes the archive for its own `VERSION`, checks it against
   the release checksums and falls back to a source build when that fails, so a fork or an
   unreleased commit still works. ([ADR 0011](docs/adr/0011-action-uses-release-binaries.md))
+- **One image for amd64 and arm64, pushed behind a switch.** The Dockerfile cross-compiles in a
+  stage that runs on the builder's own platform, so the arm64 image needs no emulation to build.
+  Every release builds and smoke-tests both; the push to GHCR happens only when the
+  `PUBLISH_IMAGE` repository variable is `true`. ([ADR 0013](docs/adr/0013-container-image-on-ghcr.md))
 - **No third-party Go modules by default.** The default binary links only the standard library;
   logs use `log/slog`. OpenTelemetry lives behind the `otel` build tag, and CI checks that the
   default binary stays dependency-free. ([ADR 0001](docs/adr/0001-single-go-binary-ports-and-adapters.md), [ADR 0006](docs/adr/0006-opentelemetry-behind-a-build-tag.md))
