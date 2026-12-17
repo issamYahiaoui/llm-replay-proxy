@@ -9,9 +9,9 @@
   },
   "tests": 110,
   "coverage_percent": 92.6,
-  "test_wall_seconds": 5.8,
+  "test_wall_seconds": 4.5,
   "direct_runtime_dependencies": 0,
   "direct_runtime_dependencies_otel_build": 7,
-  "binary_bytes": 7295138,
-  "binary_target": "linux/amd64, go1.26.11"
+  "binary_bytes": 7844000,
+  "binary_target": "linux/amd64, go1.27.5"
 }

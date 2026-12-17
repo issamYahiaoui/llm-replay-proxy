@@ -33,11 +33,11 @@ jobs:
       - run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
       - uses: golangci/golangci-lint-action@v9.3.0
         with:
-          version: v2.15.0
+          version: v2.16.0
       - name: Lint the otel build
         uses: golangci/golangci-lint-action@v9.3.0
         with:
-          version: v2.15.0
+          version: v2.16.0
           args: --build-tags otel
       - name: Lint the WebAssembly playground
         uses: golangci/golangci-lint-action@v9.3.0
@@ -45,7 +45,7 @@ jobs:
           GOOS: js
           GOARCH: wasm
         with:
-          version: v2.15.0
+          version: v2.16.0
           args: ./cmd/playground/ ./internal/playground/
       - name: Lint the committed tapes
         run: make lint-tapes
