@@ -53,7 +53,7 @@ Point the SDK at Tape: `base_url="http://127.0.0.1:8787/v1"` for OpenAI-compatib
 In GitHub Actions:
 
 ```yaml
-- uses: issamYahiaoui/llm-replay-proxy@v0.13.0
+- uses: issamYahiaoui/llm-replay-proxy@v0.13.1
   with:
     tapes: tapes            # sets $TAPE_URL and puts `tape` on PATH
 - run: tape lint tapes      # fails on a broken tape, a leaked key or a duplicate
