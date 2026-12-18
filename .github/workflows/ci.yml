@@ -189,6 +189,25 @@ jobs:
           pnpm exec playwright install --with-deps chromium
           pnpm test
 
+  dist:
+    name: Release archives (default and otel) and the OTLP smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: make dist VERSION="$(cat VERSION)"
+      - name: Both archive sets are listed in checksums.txt
+        run: |
+          for set in tape tape-otel; do
+            for target in linux_amd64 linux_arm64 darwin_amd64 darwin_arm64 windows_amd64; do
+              grep -q " ./${set}_$(cat VERSION)_${target}.tar.gz$" dist/checksums.txt
+            done
+          done
+      - name: tape-otel exports a span to a local OTLP receiver
+        run: ./scripts/smoke-otel.sh "dist/tape-otel_$(cat VERSION)_linux_amd64.tar.gz" "$(cat VERSION)"
+
   docker:
     runs-on: ubuntu-latest
     steps:
@@ -198,6 +217,11 @@ jobs:
         run: |
           ./scripts/smoke-image.sh llm-replay-proxy:ci "$(cat VERSION)"
           docker images llm-replay-proxy:ci --format 'image size: {{.Size}}'
+      - name: Build and smoke test the otel image
+        run: |
+          docker build --build-arg VERSION="$(cat VERSION)" --build-arg TAGS=otel -t llm-replay-proxy:ci-otel .
+          ./scripts/smoke-image.sh llm-replay-proxy:ci-otel "$(cat VERSION)"
+          docker images llm-replay-proxy:ci-otel --format 'otel image size: {{.Size}}'
       - uses: docker/setup-qemu-action@v4.4.0
         with:
           platforms: arm64
