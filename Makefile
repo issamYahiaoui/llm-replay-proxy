@@ -3,7 +3,7 @@ LDFLAGS := -s -w -X github.com/issamYahiaoui/llm-replay-proxy/internal/cli.Versi
 SCC ?= $(shell go env GOPATH)/bin/scc
 export SCC
 
-.PHONY: fuzz lint-tapes providers playground e2e dev build build-otel obs-check test lint typecheck examples record-examples tools bench stats stats-check dist demo site docker
+.PHONY: smoke-otel fuzz lint-tapes providers playground e2e dev build build-otel obs-check test lint typecheck examples record-examples tools bench stats stats-check dist demo site docker
 
 ## dev: run the proxy replaying the example tapes on :8787
 dev:
@@ -76,6 +76,10 @@ stats-check: tools
 ## dist: cross-compiled release archives and checksums in dist/
 dist:
 	VERSION=$(VERSION) ./scripts/dist.sh
+
+## smoke-otel: after `make dist`, check that the tape-otel archive exports a span over OTLP
+smoke-otel:
+	./scripts/smoke-otel.sh dist/tape-otel_$(VERSION)_linux_amd64.tar.gz $(VERSION)
 
 ## demo: render assets/demo.gif and docs/walkthrough.mp4 (needs vhs, ttyd, ffmpeg)
 demo: build
