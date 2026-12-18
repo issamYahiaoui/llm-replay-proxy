@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0](https://github.com/issamYahiaoui/llm-replay-proxy/compare/v0.13.1...v0.14.0) (2026-12-18)
+
+### Features
+
+* **release:** attach tape-otel archives and smoke-test their OTLP export ([bbfd71b](https://github.com/issamYahiaoui/llm-replay-proxy/commit/bbfd71b140f0f8998326722ddc9605e50bd4f0d0))
+* **release:** build, test and optionally push an -otel container image ([77661d7](https://github.com/issamYahiaoui/llm-replay-proxy/commit/77661d7733b6ad52264f67dff23786d7aee2d935))
+
 ## [0.13.1](https://github.com/issamYahiaoui/llm-replay-proxy/compare/v0.13.0...v0.13.1) (2026-12-17)
 
 ### Performance Improvements
