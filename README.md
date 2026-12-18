@@ -80,10 +80,10 @@ platform) it builds from source instead. `binary: release` fails instead of buil
 <!-- STATS:START -->
 | What | Number | How it was measured |
 |---|---|---|
-| Go source | 4,082 lines in 35 files | `scc`, code lines in `cmd/ internal/ tools/`, tests excluded |
-| Go tests | 3,104 lines | `scc`, code lines in `*_test.go` |
+| Go source | 4,185 lines in 36 files | `scc`, code lines in `cmd/ internal/ tools/`, tests excluded |
+| Go tests | 3,170 lines | `scc`, code lines in `*_test.go` |
 | Examples | Python 14, TypeScript 19, Go 61 lines | `scc`, code lines in `examples/` |
-| Tests | 110 tests, 92.6% statement coverage, 4.5 s wall time | `go test -tags otel -coverpkg=./internal/... ./...` |
+| Tests | 112 tests, 92.6% statement coverage, 2.4 s wall time | `go test -tags otel -coverpkg=./internal/... ./...` |
 | Direct runtime dependencies | 0 in the default binary, 7 with `-tags otel` | modules imported by `./cmd/tape` and its packages (`go list -deps`) |
 | Binary size | 7.8 MB | `tape`, linux/amd64, go1.27.5, `-trimpath -ldflags "-s -w"` |
 | Overhead per request (passthrough) | p50 186 µs, p95 485 µs | `make bench`, 200 runs after 20 warm-up |
@@ -269,14 +269,19 @@ tape: 2 finding(s) in tapes
 | `--report-file` | `TAPE_REPORT_FILE` | none |
 | `--log` | `TAPE_LOG` | `text` (`json` for structured logs) |
 
-**Telemetry.** Built with `-tags otel` (`make build-otel`, or the `obs` compose image), Tape
-exports one OpenTelemetry span per call, named `chat {model}`, and the GenAI client metrics:
+**Telemetry.** The `tape-otel` binary, attached to every release beside `tape`, exports one OpenTelemetry span per call, named `chat {model}`, and the GenAI client metrics:
 call duration, time to first chunk, and input, output and cached tokens as the provider reported
 them. Attributes follow the GenAI semantic conventions pinned to v0.1.0, plus `tape.mode` and
 `tape.name`. A replay miss is a span with `error.type = tape_no_match`. Export is off unless
 `OTEL_EXPORTER_OTLP_ENDPOINT` is set; prompts and completions are never exported; log lines
 about a call carry its `trace_id`. The default binary has none of this and no dependencies.
-([ADR 0006](docs/adr/0006-opentelemetry-behind-a-build-tag.md))
+From source, build it with `make build-otel`; the container image has it under the `-otel` tags.
+([ADR 0006](docs/adr/0006-opentelemetry-behind-a-build-tag.md), [ADR 0014](docs/adr/0014-otel-build-in-releases.md))
+
+```sh
+tar -xzf tape-otel_<version>_linux_amd64.tar.gz
+OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 ./tape-otel_<version>_linux_amd64/tape-otel serve --mode replay
+```
 
 ```sh
 docker compose --profile obs up -d --build   # Tape (otel build) on :8789, Grafana on :3000
@@ -355,8 +360,11 @@ block or the theme icon leaves the page's left or right edge, or a gap leaves th
   unreleased commit still works. ([ADR 0011](docs/adr/0011-action-uses-release-binaries.md))
 - **One image for amd64 and arm64, pushed behind a switch.** The Dockerfile cross-compiles in a
   stage that runs on the builder's own platform, so the arm64 image needs no emulation to build.
-  Every release builds and smoke-tests both; the push to GHCR happens only when the
-  `PUBLISH_IMAGE` repository variable is `true`. ([ADR 0013](docs/adr/0013-container-image-on-ghcr.md))
+  Every release builds and smoke-tests both, in a default and an `-otel` variant; the push to GHCR
+  happens only when the `PUBLISH_IMAGE` repository variable is `true`. ([ADR 0013](docs/adr/0013-container-image-on-ghcr.md))
+- **Two release builds, both tested.** Each release ships `tape` (no dependencies) and
+  `tape-otel` (OpenTelemetry). Before publishing, the release runs `tape-otel` against a small
+  local OTLP receiver and stops if no span arrives. ([ADR 0014](docs/adr/0014-otel-build-in-releases.md))
 - **No third-party Go modules by default.** The default binary links only the standard library;
   logs use `log/slog`. OpenTelemetry lives behind the `otel` build tag, and CI checks that the
   default binary stays dependency-free. ([ADR 0001](docs/adr/0001-single-go-binary-ports-and-adapters.md), [ADR 0006](docs/adr/0006-opentelemetry-behind-a-build-tag.md))
@@ -391,9 +399,7 @@ Use Tape when you want the stream your code saw, byte for byte, in more than one
   under load.
 - **Tests that check exact request bytes, or `br` and `zstd` responses.** Tape matches on a
   canonical form of the body, and `--keep-encoding` covers gzip and deflate only.
-- **Telemetry from release binaries.** Release archives are the dependency-free build. For
-  OpenTelemetry, build with `-tags otel` or use the `obs` compose image. Tape knows no prices, so
-  it exports tokens, not cost.
+- **Cost tracking.** Tape knows no prices, so the `tape-otel` build exports tokens, not cost.
 
 > [!NOTE]
 > Tapes contain your prompts and the model's answers. Secrets are scrubbed; other private data in

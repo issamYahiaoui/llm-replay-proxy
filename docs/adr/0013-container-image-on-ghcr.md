@@ -35,6 +35,6 @@ if it is removed later. The maintainer should decide when the first image goes o
 
 - One switch turns on publishing; no workflow change is needed. Until then every release still
   proves that both images build and replay a tape.
-- The image carries the default build only. The OpenTelemetry build stays a source build
-  (`TAGS=otel`, ADR 0006).
+- The `latest` and `<version>` tags carry the default build. The OpenTelemetry build is built,
+  tested and pushed beside it as `<version>-otel` and `otel` (ADR 0014).
 - The release takes about a minute longer for the image job, which runs beside the site deploy.

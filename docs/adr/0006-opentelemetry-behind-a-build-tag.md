@@ -50,8 +50,8 @@ OTLP exporters pulls in about twenty modules (protobuf, gRPC types, x/net).
 ## Consequences
 
 - The default binary stays at zero runtime modules; the otel build has seven direct ones (all OpenTelemetry Go modules).
-- Using telemetry means building with `-tags otel` or using the `obs` compose image. Release
-  archives do not include an otel build yet.
+- Using telemetry means the otel build: the `tape-otel` release archives, the `-otel` image tags
+  (ADR 0014), `-tags otel` from source, or the `obs` compose image.
 - The span covers Tape's side of the call: in replay its duration is the chosen replay timing,
   not the provider's latency. The recorded latency is still on the tape.
 - Moving to a newer conventions release means changing the constants and this ADR together.
