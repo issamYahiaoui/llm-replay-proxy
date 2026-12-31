@@ -199,9 +199,9 @@ func TestHealthAndUpstreamFailure(t *testing.T) {
 	}
 }
 
-// TestRecordMissingCallsUpstreamOnlyForTheUntapedRequest is the backlog
-// acceptance check for record-missing: one taped and one untaped request make
-// exactly one upstream call and write exactly one new tape.
+// TestRecordMissingCallsUpstreamOnlyForTheUntapedRequest checks record-missing:
+// one taped and one untaped request make exactly one upstream call and write
+// exactly one new tape.
 func TestRecordMissingCallsUpstreamOnlyForTheUntapedRequest(t *testing.T) {
 	var calls atomic.Int32
 	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
